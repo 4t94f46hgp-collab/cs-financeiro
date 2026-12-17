@@ -64,14 +64,13 @@
   function hero(titulo, sub, botoes = '') {
     const fiscal = !['semana', 'notas', 'contabil'].includes(tela());
     return `<header class="hero"><div class="hero-row"><div><h1>${titulo}</h1><p class="sub">${sub}</p>${!fiscal ? '' : `<span class="badge${prod() ? ' valendo' : ''}">${prod() ? 'Valendo: notas com valor fiscal' : 'Modo teste: notas sem valor fiscal'}</span>`}</div>
-      <div class="who">${!fiscal ? '' : `<div class="seg" role="group" aria-label="Modo"><button data-act="modo" data-v="homologacao" aria-pressed="${!prod()}">Teste</button><button data-act="modo" data-v="producao" aria-pressed="${prod()}">Valendo</button></div>`}${botoes}</div></div></header>`;
+      <div class="who">${!fiscal ? '' : `<div class="seg" role="group" aria-label="Modo"><button data-act="modo" data-v="homologacao" aria-pressed="${!prod()}">Teste</button><button data-act="modo" data-v="producao" aria-pressed="${prod()}">Valendo</button></div>`}${botoes}<button class="hbtn olho" data-act="ocultar" title="${Oculto.ligado() ? 'Mostrar' : 'Ocultar'} valores" aria-label="${Oculto.ligado() ? 'Mostrar' : 'Ocultar'} valores">${ic(Oculto.ligado() ? 'olho-x' : 'olho')}</button></div></div></header>`;
   }
   const cartao = (icone, titulo, corpo, lado = '', desc = '') => `<section class="card"><div class="ch"><span class="ic">${ic(icone)}</span><h2>${titulo}</h2><span class="esp"></span>${lado}</div>${desc ? `<p class="desc">${desc}</p>` : ''}${corpo}</section>`;
 
   function pintar() {
     const t = tela(), nome = TELAS.find((x) => x && x[0] === t)[2], pend = S.carregado ? pendencias().length + naoEnviadas().length : 0;
     $('#nav').innerHTML = TELAS.map((x) => (x ? `<a class="nbt${x[0] === t ? ' on' : ''}" href="#${x[0]}"${x[0] === t ? ' aria-current="page"' : ''} title="${x[2]}">${ic(x[1])}<span class="l">${x[2]}</span>${x[0] === 'inicio' && pend ? `<span class="n" aria-label="${pend} pendentes">${pend}</span>` : ''}</a>` : '<span class="esp"></span><hr>')).join('') +
-      `<button class="nbt" data-act="ocultar" title="${Oculto.ligado() ? 'Mostrar' : 'Ocultar'} valores">${ic(Oculto.ligado() ? 'olho-x' : 'olho')}<span class="l">${Oculto.ligado() ? 'Mostrar' : 'Ocultar'} valores</span></button>` +
       `<button class="nbt" data-act="tema" title="Trocar tema">${ic('moon')}<span class="l">Tema ${document.documentElement.dataset.theme === 'dark' ? 'claro' : 'escuro'}</span></button>`;
     $('#obtn').innerHTML = ic(Oculto.ligado() ? 'olho-x' : 'olho'); $('#obtn').setAttribute('aria-label', Oculto.ligado() ? 'Mostrar valores' : 'Ocultar valores');
     $('#mtitulo').textContent = nome; document.title = nome + ' · CS Notas';
@@ -569,7 +568,7 @@
     menu() { const on = document.body.classList.toggle('menu'); $('#mbtn').setAttribute('aria-expanded', on); },
     ocultar() {
       if (presa) return toast('Espere terminar: o pedido está em andamento.');
-      const sim = !Oculto.ligado(); Oculto.por(sim); fechar(); toast(sim ? 'Valores ocultos. Continuam assim até você tocar em Mostrar valores.' : 'Valores visíveis.');
+      const sim = !Oculto.ligado(); Oculto.por(sim); fechar(); toast(sim ? 'Valores ocultos. Continuam assim até você tocar no olho de novo.' : 'Valores visíveis.');
     },
     fechar, tema() { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; localStorage.setItem('cs-notas-tema', t); pintar(); },
     modo(b) { S.amb = b.dataset.v; localStorage.setItem('cs-notas-amb', S.amb); pintar(); },
@@ -624,7 +623,7 @@
     } finally { if (b && b.isConnected) b.disabled = false; }
   }
   // Com os valores ocultos, não abre documento nem código de barras (mostram valores) e não emite nem cancela nota sem ver o valor.
-  const TRANCA = ['documento', 'anexo', 'doc-ctb', 'pdf', 'xml', 'baixar-doc', 'copiar', 'cobranca', 'aprovar', 'segunda', 'cancelar', 'confirmar-cancelamento'], AVISO_OCULTO = 'Os valores estão ocultos. Para isso, toque antes em Mostrar valores, no menu.';
+  const TRANCA = ['documento', 'anexo', 'doc-ctb', 'pdf', 'xml', 'baixar-doc', 'copiar', 'cobranca', 'aprovar', 'segunda', 'cancelar', 'confirmar-cancelamento'], AVISO_OCULTO = 'Os valores estão ocultos. Para isso, toque antes no olho, no topo da tela.';
   document.addEventListener('click', (ev) => {
     const fora = ev.target.closest('#drawer a[target=_blank], #view a[target=_blank]');
     if (fora && Oculto.ligado() && /nfse|conexa/i.test(fora.href) && !/github\.com/.test(fora.host)) { ev.preventDefault(); return toast(AVISO_OCULTO); }

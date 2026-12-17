@@ -222,3 +222,5 @@ details.mais summary{cursor:pointer;font-weight:500;font-size:13.5px;min-height:
 
 .oculto input[name=valor],.oculto input[name=desconto]{-webkit-text-security:disc;text-security:disc}
 .oculto .barras i{height:40%!important}
+.hbtn.olho{width:42px;padding:0;justify-content:center;flex:none}
+@media(max-width:760px){.hbtn.olho{display:none}}

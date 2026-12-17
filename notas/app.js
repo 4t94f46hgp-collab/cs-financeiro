@@ -15,11 +15,12 @@
   const A = Agenda, MENSAGEM = 'Olá, tudo bem?\n\nSegue em anexo a nota fiscal referente aos serviços prestados em {nome_do_mes}/{ano}.\n\nQualquer dúvida, fico à disposição.\n\nObrigado,\nCarlos Souza';
 
   const S = { amb: localStorage.getItem('cs-notas-amb') || 'homologacao', empresa: null, recs: [], envios: [], indice: { notas: [], sincronizado: {} }, carregado: false, erro: '',
-    semana: 0, mail: null, mailErro: '', busca: '', rascunho: {} };
+    ver: 'producao', semana: 0, mail: null, mailErro: '', busca: '', rascunho: {} };
   const prod = () => S.amb === 'producao';
   const clientes = () => (S.empresa && S.empresa.clientes) || {};
   const nomeCli = (k) => (clientes()[k] || {}).nome || k;
-  const notas = () => S.indice.notas.filter((n) => n.ambiente === S.amb);
+  const notas = (amb = 'producao') => S.indice.notas.filter((n) => n.ambiente === amb);
+  const idNota = (n) => `${n.ambiente}|${n.id_dps}`;
   const envioDe = (chave) => S.envios.filter((x) => x.chave === chave).pop();
 
   // ---------------------------------------------------------------- dados
@@ -58,10 +59,10 @@
   const TELAS = [['inicio', 'home', 'Início'], ['emitir', 'mais', 'Emitir nota'], ['notas', 'file', 'Notas emitidas'], ['clientes', 'users', 'Clientes'], ['recorrencias', 'cal', 'Recorrências'], ['semana', 'chart', 'Resumo semanal'], null, ['ajustes', 'gear', 'Ajustes']];
   const tela = () => { const t = location.hash.slice(1); return TELAS.some((x) => x && x[0] === t) ? t : 'inicio'; };
   const pendencias = () => S.recs.flatMap((r) => A.pendentes(r).map((data) => ({ r, data })));
-  const naoEnviadas = () => notas().filter((n) => prod() && n.situacao === 'autorizada' && n.origem === 'servidor' && !envioDe(n.chave));
+  const naoEnviadas = () => notas().filter((n) => n.situacao === 'autorizada' && n.origem === 'servidor' && !envioDe(n.chave));
 
   function hero(titulo, sub, botoes = '') {
-    const fiscal = tela() !== 'semana';
+    const fiscal = !['semana', 'notas'].includes(tela());
     return `<header class="hero"><div class="hero-row"><div><h1>${titulo}</h1><p class="sub">${sub}</p>${!fiscal ? '' : `<span class="badge${prod() ? ' valendo' : ''}">${prod() ? 'Valendo: notas com valor fiscal' : 'Modo teste: notas sem valor fiscal'}</span>`}</div>
       <div class="who">${!fiscal ? '' : `<div class="seg" role="group" aria-label="Modo"><button data-act="modo" data-v="homologacao" aria-pressed="${!prod()}">Teste</button><button data-act="modo" data-v="producao" aria-pressed="${prod()}">Valendo</button></div>`}${botoes}</div></div></header>`;
   }
@@ -113,7 +114,7 @@
         (!Outlook.ligado() ? `<section class="card"><div class="passos">${passoMS(1)}</div></section>` : '') +
         (pend.length ? cartao('clock', 'Esperando seu OK', pend.map(itemPend).join(''), '', 'Nada é emitido nem enviado sem você conferir e confirmar.') : '') +
         (ne.length ? cartao('mail', 'Emitidas e ainda não enviadas', ne.map((n) => `<div class="it"><div class="tx"><b>${e(n.tomador_nome)}</b><span>Nota ${e(n.numero)} · ${br(n.emitida_em)}</span></div><div class="vl">${brl(n.valor_bruto)}</div><div class="ac"><button class="btn pri sm" data-act="enviar" data-c="${e(n.chave)}">Enviar</button></div></div>`).join('')) : '') +
-        `<div class="kp"><div class="k"><small>Notas de ${A.MESES[+h.slice(5, 7) - 1]}</small><b>${brl(soma((c) => c.startsWith(h.slice(0, 7))))}</b></div><div class="k"><small>Notas de ${h.slice(0, 4)}</small><b>${brl(soma((c) => c.startsWith(h.slice(0, 4))))}</b><span>${S.indice.sincronizado[S.amb] ? '' : 'Falta buscar as do portal'}</span></div>
+        `<div class="kp"><div class="k"><small>Notas de ${A.MESES[+h.slice(5, 7) - 1]}</small><b>${brl(soma((c) => c.startsWith(h.slice(0, 7))))}</b></div><div class="k"><small>Notas de ${h.slice(0, 4)}</small><b>${brl(soma((c) => c.startsWith(h.slice(0, 4))))}</b><span>${S.indice.sincronizado.producao ? '' : 'Falta buscar as do portal'}</span></div>
           <div class="k"><small>Próxima nota</small><b>${prox[0] ? br(prox[0].data) : '—'}</b><span>${prox[0] ? e(nomeCli(prox[0].r.cliente)) : 'Nenhuma recorrência ativa'}</span></div><div class="k"><small>Certificado digital</small><b>${cert === null ? '—' : cert + ' dias'}</b><span>${cert === null ? 'Conferido na próxima execução' : cert < 60 ? 'Hora de renovar' : 'até vencer'}</span></div></div>` +
         `<div class="grid g2">${cartao('chart', 'Notas por mês', `<div class="barras" role="img" aria-label="${meses.map((m, i) => `${m.slice(5)}/${m.slice(0, 4)}: ${brl(vs[i])}`).join('; ')}">${meses.map((m, i) => `<div><b>${vs[i] ? (vs[i] / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil' : ''}</b><i class="${vs[i] ? '' : 'z'}" style="height:${Math.round((vs[i] / max) * 72)}%"></i>${A.MESES[+m.slice(5) - 1].slice(0, 3)}</div>`).join('')}</div>`, '', 'Pelo mês de competência.')}
         ${cartao('cal', 'Próximas notas', prox.length ? prox.map(({ r, data }) => `<div class="it"><div class="tx"><b>${e(nomeCli(r.cliente))}</b><span>${br(data)}, ${A.SEMANA[new Date(data + 'T12:00:00Z').getUTCDay()]}</span></div><div class="vl">${brl(r.valor)}</div></div>`).join('') : '<p class="empty">Cadastre uma recorrência para ver as próximas notas aqui.</p>', '<a class="btn sm" href="#recorrencias">Ver todas</a>')}</div>`;
@@ -132,9 +133,9 @@
     },
 
     notas() {
-      const q = S.busca.toLowerCase(), l = notas().filter((n) => !q || [n.numero, n.tomador_nome, n.tomador_documento, n.descricao, n.chave, br(n.competencia)].join(' ').toLowerCase().includes(q)), s = S.indice.sincronizado[S.amb];
-      return hero('Notas <b>emitidas</b>', `${s ? 'Última busca no governo em ' + new Date(s).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) + '.' : 'Busque no governo para trazer também as notas feitas pelo portal.'}`, `<button class="hbtn lime" data-act="sincronizar">${ic('refresh')}Buscar no governo</button>`) +
-        cartao('file', prod() ? 'Notas com valor fiscal' : 'Notas de teste', `<div class="filtros"><div class="busca">${ic('search')}<input class="f" id="busca" type="search" placeholder="Número, cliente ou descrição" aria-label="Buscar nota" value="${e(S.busca)}"></div></div>
+      const q = S.busca.toLowerCase(), l = notas(S.ver).filter((n) => !q || [n.numero, n.tomador_nome, n.tomador_documento, n.descricao, n.chave, br(n.competencia)].join(' ').toLowerCase().includes(q)), s = S.indice.sincronizado[S.ver];
+      return hero('Notas <b>emitidas</b>', `Todas as notas da empresa no sistema do governo, feitas por aqui ou pelo portal. ${s ? 'Última busca no governo em ' + new Date(s).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) + '.' : 'Toque em Buscar no governo para trazer a lista.'}`, `<button class="hbtn lime" data-act="sincronizar">${ic('refresh')}Buscar no governo</button>`) +
+        cartao('file', S.ver === 'producao' ? 'Notas com valor fiscal' : 'Notas de teste', `<div class="filtros"><div class="busca">${ic('search')}<input class="f" id="busca" type="search" placeholder="Número, cliente ou descrição" aria-label="Buscar nota" value="${e(S.busca)}"></div><div class="pills" role="group" aria-label="Quais notas mostrar">${[['producao', 'Com valor fiscal'], ['homologacao', 'De teste']].map(([v, r]) => `<button class="pill" data-act="ver" data-v="${v}" aria-pressed="${S.ver === v}">${r}</button>`).join('')}</div></div>
           ${l.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Nota</th><th>Cliente</th><th>Emissão</th><th>Competência</th><th class="n">Valor</th><th>Situação</th><th>E-mail</th></tr></thead><tbody>${l.map(linhaNota).join('')}</tbody></table></div>` : `<p class="empty">${q ? 'Nenhuma nota com essa busca.' : 'Nenhuma nota aqui ainda.'}</p>`}`);
     },
 
@@ -181,7 +182,7 @@
   };
   const diasCert = () => { const d = S.indice.certificado_dias, q = S.indice.certificado_conferido_em; return d && q ? d - Math.round((new Date(A.hoje()) - new Date(q)) / 864e5) : null; };
   const sitNota = (n) => ({ autorizada: ['ok', 'Autorizada'], cancelada: ['bad', 'Cancelada'] }[n.situacao] || ['warn', 'Sem confirmação']);
-  const linhaNota = (n) => { const s = sitNota(n), v = envioDe(n.chave); return `<tr class="cl" data-act="nota" data-i="${e(n.id_dps)}"><td data-l="Nota"><button class="lk" data-act="nota" data-i="${e(n.id_dps)}">${n.numero ? 'Nº ' + e(n.numero) : 'Ver'}</button></td><td data-l="Cliente">${e(n.tomador_nome || doc(n.tomador_documento))}</td><td data-l="Emissão">${br(n.emitida_em)}</td><td data-l="Competência">${br(n.competencia)}</td><td class="n" data-l="Valor">${brl(n.valor_bruto)}</td><td data-l="Situação"><span class="st ${s[0]}">${s[1]}</span></td><td data-l="E-mail">${v ? `Enviada ${curta(v.quando)}` : '<span class="muted">Sem registro</span>'}</td></tr>`; };
+  const linhaNota = (n) => { const s = sitNota(n), v = envioDe(n.chave); return `<tr class="cl" data-act="nota" data-i="${e(idNota(n))}"><td data-l="Nota"><button class="lk" data-act="nota" data-i="${e(idNota(n))}">${n.numero ? 'Nº ' + e(n.numero) : 'Ver'}</button></td><td data-l="Cliente">${e(n.tomador_nome || doc(n.tomador_documento))}</td><td data-l="Emissão">${br(n.emitida_em)}</td><td data-l="Competência">${br(n.competencia)}</td><td class="n" data-l="Valor">${brl(n.valor_bruto)}</td><td data-l="Situação"><span class="st ${s[0]}">${s[1]}</span></td><td data-l="E-mail">${v ? `Enviada ${curta(v.quando)}` : '<span class="muted">Sem registro</span>'}</td></tr>`; };
   const camposExtras = (r) => `<div class="form"><label>Desconto (R$)<input class="f" name="desconto" inputmode="decimal" value="${e(r.desconto || '')}"></label><label>Alíquota do ISS retido (%)<input class="f" name="aliquota_iss" inputmode="decimal" value="${e(r.aliquota_iss || '')}"></label>
       <label>Código do serviço<input class="f" name="codigo_nacional" inputmode="numeric" placeholder="${e(((S.empresa || {}).servico_padrao || {}).codigo_nacional)}" value="${e(r.codigo_nacional || '')}"></label><label>Código municipal<input class="f" name="codigo_municipal" inputmode="numeric" placeholder="${e(((S.empresa || {}).servico_padrao || {}).codigo_municipal)}" value="${e(r.codigo_municipal || '')}"></label><label>NBS<input class="f" name="nbs" inputmode="numeric" placeholder="${e(((S.empresa || {}).servico_padrao || {}).nbs)}" value="${e(r.nbs || '')}"></label>
       <label class="ck todo"><input type="checkbox" name="iss_retido"${r.iss_retido ? ' checked' : ''}><span>O cliente retém o ISS desta nota</span></label></div>`;
@@ -288,12 +289,12 @@
       try { const para = await mandar(S.indice.notas.find((n) => n.chave === r.chave) || { chave: r.chave, numero: r.numero, ambiente: amb }, mail); obs += `<div class="note ok">E-mail enviado para ${e(para)}.</div>`; } catch (x) { obs += `<div class="note bad" role="alert"><b>A nota saiu, mas o e-mail não foi.</b> ${e(x.message)} Abra a nota e toque em Enviar por e-mail.</div>`; }
     }
     S.rascunho = {};
-    abrir(`<h2>Nota ${e(r.numero)} autorizada</h2>${obs}<dl class="rs"><div><dt>Ambiente</dt><dd>${amb === 'producao' ? 'Valendo' : 'Teste, sem valor fiscal'}</dd></div><div><dt>Valor líquido</dt><dd>${brl(r.valor_liquido)}</dd></div><div><dt>Chave</dt><dd>${e(r.chave)}</dd></div></dl><div class="acoes"><button class="btn pri" data-act="pdf" data-c="${e(r.chave)}">Ver PDF</button><button class="btn" data-act="nota" data-i="${e(r.id_dps)}">Abrir a nota</button><button class="btn" data-act="fechar">Fechar</button></div>`);
+    abrir(`<h2>Nota ${e(r.numero)} autorizada</h2>${obs}<dl class="rs"><div><dt>Ambiente</dt><dd>${amb === 'producao' ? 'Valendo' : 'Teste, sem valor fiscal'}</dd></div><div><dt>Valor líquido</dt><dd>${brl(r.valor_liquido)}</dd></div><div><dt>Chave</dt><dd>${e(r.chave)}</dd></div></dl><div class="acoes"><button class="btn pri" data-act="pdf" data-c="${e(r.chave)}">Ver PDF</button><button class="btn" data-act="nota" data-i="${e(amb + '|' + r.id_dps)}">Abrir a nota</button><button class="btn" data-act="fechar">Fechar</button></div>`);
   }
 
   // ---------------------------------------------------------------- notas e envio
-  // O número da DPS se repete entre teste e valendo: procura só no modo atual.
-  const doAmb = (id) => notas().find((n) => n.id_dps === id);
+  // O número da DPS se repete entre teste e valendo: por isso o ambiente entra na busca.
+  const doAmb = (id) => S.indice.notas.find((n) => idNota(n) === id);
   const achar = (chave) => S.indice.notas.find((n) => n.chave === chave);
   const nomeArq = (n, ext) => `NFS-e ${n.numero || n.chave}${n.ambiente === 'producao' ? '' : ' TESTE'}.${ext}`;
   function verNota(id) {
@@ -302,7 +303,7 @@
     abrir(`<h2>${n.numero ? 'Nota nº ' + e(n.numero) : 'Nota sem confirmação'}</h2><p style="margin-top:8px"><span class="st ${s[0]}">${s[1]}</span> ${n.ambiente === 'producao' ? '' : '<span class="st">Teste</span>'}</p>
       <dl class="rs"><div><dt>Cliente</dt><dd>${e(n.tomador_nome)}<br><span class="muted small">${doc(n.tomador_documento)}</span></dd></div><div><dt>Descrição</dt><dd>${e(n.descricao)}</dd></div><div><dt>Emissão</dt><dd>${br(n.emitida_em)}</dd></div><div><dt>Competência</dt><dd>${br(n.competencia)}</dd></div><div class="tot"><dt>Valor</dt><dd>${brl(n.valor_bruto)}</dd></div>${n.chave ? `<div><dt>Chave de acesso</dt><dd>${e(n.chave)}</dd></div>` : ''}</dl>
       <div class="acoes">${n.pdf ? `<button class="btn pri" data-act="pdf" data-c="${e(n.chave)}">Ver PDF</button>` : ''}${n.pdf && n.xml ? `<button class="btn" data-act="enviar" data-c="${e(n.chave)}">${ic('mail')}Enviar por e-mail</button>` : ''}${n.xml ? `<button class="btn" data-act="xml" data-c="${e(n.chave)}">${ic('down')}XML</button>` : ''}
-        <button class="btn" data-act="consultar" data-i="${e(n.id_dps)}">Conferir no governo</button>${n.chave && n.ambiente === 'producao' ? `<a class="btn" target="_blank" rel="noopener noreferrer" href="https://www.nfse.gov.br/ConsultaPublica/?tpc=1&amp;chave=${encodeURIComponent(n.chave)}">Portal nacional</a>` : ''}${vale ? `<button class="btn bad" data-act="cancelar" data-c="${e(n.chave)}">Cancelar a nota</button>` : ''}</div>
+        <button class="btn" data-act="consultar" data-i="${e(idNota(n))}">Conferir no governo</button>${n.chave && n.ambiente === 'producao' ? `<a class="btn" target="_blank" rel="noopener noreferrer" href="https://www.nfse.gov.br/ConsultaPublica/?tpc=1&amp;chave=${encodeURIComponent(n.chave)}">Portal nacional</a>` : ''}${vale ? `<button class="btn bad" data-act="cancelar" data-c="${e(n.chave)}">Cancelar a nota</button>` : ''}</div>
       <h3>Envios por e-mail</h3>${env.length ? env.map((x) => `<div class="it"><div class="tx"><b>${e(x.para)}</b><span>${new Date(x.quando).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} · ${e(x.assunto)}</span></div></div>`).join('') : '<p class="desc">Nenhum envio registrado por aqui.</p>'}`);
   }
   function telaEnviar(chave) {
@@ -435,6 +436,7 @@
     menu() { const on = document.body.classList.toggle('menu'); $('#mbtn').setAttribute('aria-expanded', on); },
     fechar, tema() { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; localStorage.setItem('cs-notas-tema', t); pintar(); },
     modo(b) { S.amb = b.dataset.v; localStorage.setItem('cs-notas-amb', S.amb); pintar(); },
+    ver(b) { S.ver = b.dataset.v; pintar(); },
     atualizar: () => carregar(true), 'entrar-ms': () => Outlook.entrar(), 'ler-mail': () => { lerMail(); pintar(); },
     semana(b) { S.semana = Math.max(0, S.semana + +b.dataset.n); pintar(); },
     'sair-gh'() { GH.sair(); localStorage.removeItem('cs-notas-dados'); Object.assign(S, { carregado: false, erro: '' }); pintar(); },
@@ -453,9 +455,9 @@
       if (!duas(b, 'Apagar mesmo?')) return;
       S.empresa = await GH.gravar('empresa.json', (x) => { delete x.clientes[b.dataset.k]; }, 'Cliente apagado'); fechar();
     },
-    async sincronizar() { const r = await motor('sincronizar', { ambiente: S.amb }, 'Buscando suas notas no governo'); await carregar(); if (!r.ok) return falhou('A busca não terminou', r.mensagem); fechar(); toast(r.mensagem); },
+    async sincronizar() { const r = await motor('sincronizar', { ambiente: S.ver }, 'Buscando suas notas no governo'); await carregar(); if (!r.ok) return falhou('A busca não terminou', r.mensagem); fechar(); toast(r.mensagem); },
     async testar() { const r = await motor('testar', { ambiente: S.amb }, 'Testando a conexão'); await carregar(); if (!r.ok) return falhou('O teste não passou', r.mensagem); fechar(); toast(r.mensagem); },
-    async consultar(b) { const n = doAmb(b.dataset.i), r = await motor('consultar', { ambiente: n.ambiente, identificador: n.chave || n.id_dps }, 'Conferindo no governo'); await carregar(); if (!r.ok) return falhou('A consulta não deu certo', r.mensagem); if (doAmb(n.id_dps)) verNota(n.id_dps); else fechar(); toast(r.mensagem || 'Conferida: ' + r.situacao + '.'); },
+    async consultar(b) { const n = doAmb(b.dataset.i), r = await motor('consultar', { ambiente: n.ambiente, identificador: n.chave || n.id_dps }, 'Conferindo no governo'); await carregar(); if (!r.ok) return falhou('A consulta não deu certo', r.mensagem); if (doAmb(idNota(n))) verNota(idNota(n)); else fechar(); toast(r.mensagem || 'Conferida: ' + r.situacao + '.'); },
     cancelar(b) { const n = achar(b.dataset.c); abrir(`<h2>Cancelar a nota ${e(n.numero)}</h2><div class="note warn">Combine antes com o cliente e o contador. Depois do prazo da prefeitura, o cancelamento é recusado.</div><form data-form="cancelar" data-c="${e(n.chave)}" class="form col"><label>Motivo<select class="f" name="motivo"><option value="1">Erro na emissão</option><option value="2">Serviço não prestado</option><option value="9">Outro</option></select></label><label>Justificativa (de 15 a 255 letras)<textarea class="f" name="just" minlength="15" maxlength="255" required></textarea></label><div class="acoes"><button class="btn pri">Continuar</button><button type="button" class="btn" data-act="fechar">Desistir</button></div></form>`); },
     async 'confirmar-cancelamento'() { const id = atual.cancelar; atual = null; const r = await motor('confirmar', { codigo: id, frase: 'Confirmar cancelamento' }, 'Cancelando a nota'); await carregar(); if (!r.ok) return abrir(`<h2>A nota não foi cancelada</h2>${listaErros(r)}<div class="acoes"><button class="btn" data-act="fechar">Fechar</button></div>`); fechar(); toast('Nota cancelada.'); },
   };

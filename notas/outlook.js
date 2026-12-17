@@ -72,7 +72,7 @@
   }
 
   async function doRemetente(quem, desde, corpo) {
-    const campos = 'id,subject,bodyPreview,receivedDateTime,webLink,hasAttachments' + (corpo ? ',body' : ''), saida = [];
+    const campos = 'id,subject,bodyPreview,receivedDateTime,webLink,hasAttachments,parentFolderId' + (corpo ? ',body' : ''), saida = [];
     let url = '/me/messages?' + new URLSearchParams({ $filter: `receivedDateTime ge ${desde}T00:00:00Z and from/emailAddress/address eq '${quem}'`,
       $orderby: 'receivedDateTime desc', $select: campos, $top: corpo ? '25' : '100' });
     for (let i = 0; url && i < 8; i++) {
@@ -90,6 +90,17 @@
     return { pdf, blob: new Blob([Uint8Array.from(atob(j.contentBytes), (c) => c.charCodeAt(0))], { type: pdf ? 'application/pdf' : 'application/octet-stream' }) };
   }
   const corpo = async (id) => (await graph(`/me/messages/${encodeURIComponent(id)}?$select=body`, { extra: { Prefer: 'outlook.body-content-type="text"' } })).body.content;
+  // Endereço da cobrança que vem no e-mail. Só aceita os sites conhecidos da Cora e da Mères.
+  async function linkCobranca(id) {
+    const html = (await graph(`/me/messages/${encodeURIComponent(id)}?$select=body`)).body.content;
+    for (const a of new DOMParser().parseFromString(html, 'text/html').querySelectorAll('a[href]')) {
+      const t = a.textContent.trim(), m = /^https:\/\/meres\.conexa\.app\/index\.php\?r=cobranca\/fatura&id=[a-f0-9]{16,64}/i.exec(t);
+      if (m) return m[0];
+      try { const u = new URL(a.getAttribute('href')); if (/^(visualizar|ver) boleto/i.test(t) && u.protocol === 'https:' && /(^|\.)(hubspotlinks\.com|cora\.com\.br)$/i.test(u.hostname)) return u.href; } catch (e) { /* link inválido */ }
+    }
+    return null;
+  }
+  const pastaLixo = async () => (await graph('/me/mailFolders/junkemail?$select=id')).id;
   const b64 = (blob) => new Promise((ok, nao) => { const l = new FileReader(); l.onload = () => ok(l.result.split(',')[1]); l.onerror = nao; l.readAsDataURL(blob); });
   const pessoas = (t) => String(t || '').split(/[;,\s]+/).filter(Boolean).map((address) => ({ emailAddress: { address } }));
 
@@ -105,6 +116,6 @@
   const desavisar = (id) => graph(`/me/events/${encodeURIComponent(id)}`, { metodo: 'DELETE' }).catch((e) => { if (e.codigo !== 404) throw e; });
 
   const conta = () => ler(K);
-  window.Outlook = { entrar, concluir, acesso, doRemetente, anexos, anexo, corpo, enviar, avisar, desavisar, pessoas, volta, conta: () => (conta() || {}).conta,
+  window.Outlook = { entrar, concluir, acesso, doRemetente, anexos, anexo, corpo, linkCobranca, pastaLixo, enviar, avisar, desavisar, pessoas, volta, conta: () => (conta() || {}).conta,
     ligado: () => !!(conta() || {}).acesso, vencido: () => !!(conta() || {}).vencido, sair: () => localStorage.removeItem(K) };
 })();

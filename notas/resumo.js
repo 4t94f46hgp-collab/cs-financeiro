@@ -36,7 +36,7 @@
     }
     if (/fatura chegou/i.test(assunto || '')) {
       const v = /Total a pagar\s*(?:R\$\s*)?([\d.]*\d,\d{2})/i.exec(t), x = /Vencimento:\s*(\d{2}\/\d{2}\/\d{4})/i.exec(t);
-      return { ...base, documento: 'Fatura da Mères (escritório)', valor: v ? num(v[1]) : null, vencimento: x ? isoBR(x[1]) : null, quem: /MERES/i, juros: true };
+      return { ...base, documento: 'Fatura da Mères (escritório)', valor: v ? num(v[1]) : null, vencimento: x ? isoBR(x[1]) : null, quem: /MERES/i, juros: true, site: 'Pagar no site' };
     }
     return null;
   }
@@ -51,14 +51,14 @@
           valor: x.valor, vencimento: x.vencimento, desde: x.recebido, link: x.link, email: x.id });
       }
     }
-    for (const x of avulsas) if (x.valor && x.vencimento) lista.push({ nome: x.documento, valor: x.valor, vencimento: x.vencimento, desde: x.recebido, link: x.link, email: x.id, quem: x.quem, juros: x.juros });
+    for (const x of avulsas) if (x.valor && x.vencimento) lista.push({ nome: x.documento, valor: x.valor, vencimento: x.vencimento, desde: x.recebido, link: x.link, email: x.id, quem: x.quem, juros: x.juros, site: x.site });
     const vistos = new Set();
     for (const r of banco) {
       const id = r.contraparte + r.vencimento;
       if (r.tipo !== 'Boleto a vencer' || vistos.has(id)) continue;
       vistos.add(id);
       const primeiro = banco.filter((b) => b.tipo === r.tipo && b.contraparte + b.vencimento === id).map((b) => b.data).sort()[0];
-      lista.push({ nome: 'Boleto ' + r.contraparte, quem: new RegExp(r.contraparte.split(/\s+/)[0].replace(/[^\p{L}\d]/gu, '.'), 'i'), email: r.id, valor: r.valor, vencimento: r.vencimento, desde: primeiro, link: r.link });
+      lista.push({ nome: 'Boleto ' + r.contraparte, quem: new RegExp(r.contraparte.split(/\s+/)[0].replace(/[^\p{L}\d]/gu, '.'), 'i'), email: r.id, site: 'Ver boleto', valor: r.valor, vencimento: r.vencimento, desde: primeiro, link: r.link });
     }
     const repetida = new Set();
     const unicas = lista.filter((o) => { const k = [o.nome, o.competencia, o.vencimento, o.valor].join('|'); return !repetida.has(k) && repetida.add(k); });

@@ -82,6 +82,13 @@
     }
     return saida;
   }
+  // Documentos que vieram anexados a um e-mail (sem as imagens da assinatura).
+  const anexos = async (id) => (await graph(`/me/messages/${encodeURIComponent(id)}/attachments?$select=id,name,contentType,size,isInline`)).value
+    .filter((a) => !a.isInline && !/^image\//.test(a.contentType || ''));
+  async function anexo(id, a) {
+    const j = await graph(`/me/messages/${encodeURIComponent(id)}/attachments/${encodeURIComponent(a.id)}`), pdf = /\.pdf$/i.test(a.name || '');
+    return { pdf, blob: new Blob([Uint8Array.from(atob(j.contentBytes), (c) => c.charCodeAt(0))], { type: pdf ? 'application/pdf' : 'application/octet-stream' }) };
+  }
   const b64 = (blob) => new Promise((ok, nao) => { const l = new FileReader(); l.onload = () => ok(l.result.split(',')[1]); l.onerror = nao; l.readAsDataURL(blob); });
   const pessoas = (t) => String(t || '').split(/[;,\s]+/).filter(Boolean).map((address) => ({ emailAddress: { address } }));
 
@@ -97,6 +104,6 @@
   const desavisar = (id) => graph(`/me/events/${encodeURIComponent(id)}`, { metodo: 'DELETE' }).catch((e) => { if (e.codigo !== 404) throw e; });
 
   const conta = () => ler(K);
-  window.Outlook = { entrar, concluir, acesso, doRemetente, enviar, avisar, desavisar, pessoas, volta, conta: () => (conta() || {}).conta,
+  window.Outlook = { entrar, concluir, acesso, doRemetente, anexos, anexo, enviar, avisar, desavisar, pessoas, volta, conta: () => (conta() || {}).conta,
     ligado: () => !!(conta() || {}).acesso, vencido: () => !!(conta() || {}).vencido, sair: () => localStorage.removeItem(K) };
 })();

@@ -15,7 +15,7 @@
   const A = Agenda, MENSAGEM = 'Olá, tudo bem?\n\nSegue em anexo a nota fiscal referente aos serviços prestados em {nome_do_mes}/{ano}.\n\nQualquer dúvida, fico à disposição.\n\nObrigado,\nCarlos Souza';
 
   const S = { amb: localStorage.getItem('cs-notas-amb') || 'homologacao', empresa: null, recs: [], envios: [], indice: { notas: [], sincronizado: {} }, carregado: false, erro: '',
-    ver: 'producao', semana: 0, mail: null, mailErro: '', busca: '', rascunho: {} };
+    ver: 'producao', semana: 0, mail: null, comAnexo: new Set(), mailErro: '', busca: '', rascunho: {} };
   const prod = () => S.amb === 'producao';
   const clientes = () => (S.empresa && S.empresa.clientes) || {};
   const nomeCli = (k) => (clientes()[k] || {}).nome || k;
@@ -156,17 +156,19 @@
       if (!Outlook.ligado()) return topo + `<section class="card"><div class="passos">${passoMS(1)}</div></section>`;
       if (S.mailErro) return topo + `<div class="note bad" role="alert">${e(S.mailErro)} <button class="btn sm" data-act="ler-mail">Tentar de novo</button></div>`;
       if (!S.mail) { lerMail(); return topo + '<div class="roda"><i></i><span>Lendo os e-mails da empresa.</span></div>'; }
-      const r = Resumo.montar(S.mail, ini, fim, A.hoje()), link = (x) => (/^https:\/\/outlook\.(live|office)\.com\//.test(x.link || '') ? `<a class="btn sm" target="_blank" rel="noopener noreferrer" href="${e(x.link)}">Abrir</a>` : '');
+      const r = Resumo.montar(S.mail, ini, fim, A.hoje());
+      // Abre o documento anexado. Sem anexo (boletos da Cora), não há botão: o link do Outlook não abre a mensagem.
+      const abrirDoc = (x, id, guia) => (S.comAnexo.has(id) ? `<button class="btn sm" data-act="documento" data-m="${e(id)}" data-t="${e(x.nome || x.documento)}"${guia ? ' data-guia="1"' : ''}>Abrir</button>` : '');
       const mov = (l, vazio) => (l.length ? l.map((x) => `<div class="it"><div class="tx"><b>${e(x.contraparte)}</b><span>${br(x.data)} · ${e(x.categoria)}</span></div><div class="vl">${brl(x.valor)}</div></div>`).join('') : `<p class="empty">${vazio}</p>`);
       const ST = { vencido: ['bad', 'Vencido, sem pagamento'], proximo: ['warn', 'Vence em até 7 dias'], futuro: ['', 'A vencer'], conferir: ['warn', 'Valor só na guia em PDF'] };
-      const ob = (o) => `<div class="it"><div class="tx"><b>${e(o.nome)}</b><span>${[o.competencia && `Competência ${o.competencia.slice(5)}/${o.competencia.slice(0, 4)}`, o.vencimento && 'Vence ' + br(o.vencimento), o.pago_em && 'Pago em ' + br(o.pago_em) + (o.atraso ? `, ${o.atraso} dia${o.atraso > 1 ? 's' : ''} depois do vencimento` : '')].filter(Boolean).join(' · ')}</span></div><div class="vl">${brl(o.valor)}</div><div class="ac">${o.situacao === 'pago' ? `<span class="st ${o.atraso ? 'warn' : 'ok'}">Pago</span>` : `<span class="st ${ST[o.situacao][0]}">${ST[o.situacao][1]}</span>`}${link(o)}</div></div>`;
+      const ob = (o) => `<div class="it"><div class="tx"><b>${e(o.nome)}</b><span>${[o.competencia && `Competência ${o.competencia.slice(5)}/${o.competencia.slice(0, 4)}`, o.vencimento && 'Vence ' + br(o.vencimento), o.pago_em && 'Pago em ' + br(o.pago_em) + (o.atraso ? `, ${o.atraso} dia${o.atraso > 1 ? 's' : ''} depois do vencimento` : '')].filter(Boolean).join(' · ')}</span></div><div class="vl">${brl(o.valor)}</div><div class="ac">${o.situacao === 'pago' ? `<span class="st ${o.atraso ? 'warn' : 'ok'}">Pago</span>` : `<span class="st ${ST[o.situacao][0]}">${ST[o.situacao][1]}</span>`}${abrirDoc(o, o.email, true)}</div></div>`;
       const R = r.relatorio;
       return topo + `<div class="note ${r.alerta}"><b>${e(r.titulo)}</b></div>` + (r.certificado !== null ? `<div class="note warn">O certificado digital vence em ${r.certificado} dias (30/09/2027).</div>` : '') +
         `<div class="kp"><div class="k"><small>Entrou</small><b>${brl(r.total_entradas)}</b></div><div class="k"><small>Saiu</small><b>${brl(r.total_saidas)}</b></div><div class="k"><small>Diferença</small><b>${brl(r.total_entradas - r.total_saidas)}</b></div></div>
         <div class="grid g2">${cartao('down', 'Entradas', mov(r.entradas, 'Nenhuma entrada na semana.'))}${cartao('sobe', 'Saídas', mov(r.saidas, 'Nenhuma saída na semana.'))}</div>` +
         cartao('alert', 'Contas e obrigações', r.abertas.concat(r.pagas).map(ob).join('') || '<p class="empty">Nenhuma guia ou boleto encontrado.</p>', '', 'Em aberto hoje e pagas na semana, conferidas com os pagamentos avisados pela Cora.') +
-        (R ? cartao('chart', `Relatório da Movo de ${R.competencia.slice(5)}/${R.competencia.slice(0, 4)}`, `<dl class="rs">${[['Faturamento', R.faturamento], ['Impostos', R.impostos], ['Despesas', R.despesas], ['Pró-labore líquido', R.prolabore], ['Dividendos', R.dividendos], ['A receber', R.a_receber], ['Sobrou para você', R.sobrou]].filter((x) => x[1] != null).map((x) => `<div><dt>${x[0]}</dt><dd class="n">${brl(x[1])}</dd></div>`).join('')}</dl>`, link(R)) : '') +
-        cartao('file', 'Documentos da contabilidade', r.documentos.length ? r.documentos.map((x) => `<div class="it"><div class="tx"><b>${e(x.documento)}</b><span>${[x.competencia && `Competência ${x.competencia.slice(5)}/${x.competencia.slice(0, 4)}`, 'Recebido ' + br(x.recebido)].filter(Boolean).join(' · ')}</span></div><div class="ac">${link(x)}</div></div>`).join('') : '<p class="empty">Nenhum documento novo na semana.</p>') +
+        (R ? cartao('chart', `Relatório da Movo de ${R.competencia.slice(5)}/${R.competencia.slice(0, 4)}`, `<dl class="rs">${[['Faturamento', R.faturamento], ['Impostos', R.impostos], ['Despesas', R.despesas], ['Pró-labore líquido', R.prolabore], ['Dividendos', R.dividendos], ['A receber', R.a_receber], ['Sobrou para você', R.sobrou]].filter((x) => x[1] != null).map((x) => `<div><dt>${x[0]}</dt><dd class="n">${brl(x[1])}</dd></div>`).join('')}</dl>`) : '') +
+        cartao('file', 'Documentos da contabilidade', r.documentos.length ? r.documentos.map((x) => `<div class="it"><div class="tx"><b>${e(x.documento)}</b><span>${[x.competencia && `Competência ${x.competencia.slice(5)}/${x.competencia.slice(0, 4)}`, 'Recebido ' + br(x.recebido)].filter(Boolean).join(' · ')}</span></div><div class="ac">${abrirDoc(x, x.id)}</div></div>`).join('') : '<p class="empty">Nenhum documento novo na semana.</p>') +
         '<p class="desc">Entradas e saídas vêm dos avisos da Cora por e-mail. Não é o saldo da conta.</p>';
     },
 
@@ -193,7 +195,8 @@
     try {
       const [b, o, m] = await Promise.all([Outlook.doRemetente(C.REMETENTE_BANCO, C.DESDE), Outlook.doRemetente(C.REMETENTE_CONTABIL, C.DESDE), Outlook.doRemetente(C.REMETENTE_RELATORIO, C.DESDE, true)]);
       const rel = [], av = [];
-      for (const x of m) { const t = (x.body || {}).content || x.bodyPreview, r = Resumo.relatorio(x.subject, t, x.receivedDateTime, x.webLink); if (r) rel.push(r); else av.push(Resumo.avulsa(x.subject, t, x.receivedDateTime, x.webLink)); }
+      for (const x of m) { const t = (x.body || {}).content || x.bodyPreview, r = Resumo.relatorio(x.subject, t, x.receivedDateTime, x.webLink); if (r) rel.push(r); else av.push(Resumo.avulsa(x.subject, t, x.receivedDateTime, x.webLink, x.id)); }
+      S.comAnexo = new Set([...o, ...m].filter((x) => x.hasAttachments).map((x) => x.id));
       S.mail = { banco: CSParse.parseBanco(b), docs: CSParse.parseContabil(o), relatorios: rel, avulsas: av };
     } catch (x) { S.mailErro = x.message; }
     if (tela() === 'semana') pintar();
@@ -333,6 +336,26 @@
     } catch (x) { if (janela) janela.close(); toast(x.message); }
   }
 
+  // Abre o documento que veio no e-mail: a guia, se for uma conta; a lista, se houver vários.
+  const nomeDoc = (n) => { const t = String(n || 'Documento').replace(/\.[a-z0-9]{2,4}$/i, '').replace(/_+/g, ' ').replace(/\s*69388555000159/g, '').replace(/\s+-\s+/g, ': ').trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
+  async function mostrarAnexo(id, a, janela) {
+    try {
+      const { pdf, blob } = await Outlook.anexo(id, a), u = URL.createObjectURL(blob);
+      if (pdf && janela && !janela.closed) janela.location = u; else { if (janela) janela.close(); Object.assign(document.createElement('a'), { href: u, download: a.name }).click(); }
+      setTimeout(() => URL.revokeObjectURL(u), 120e3);
+    } catch (x) { if (janela) janela.close(); throw x; }
+  }
+  let lista = null;
+  async function documento(b) {
+    const { m: id, t: titulo, guia } = b.dataset, varios = !guia && /DRE \+|Guia do Simples/.test(titulo), janela = varios ? null : window.open('', '_blank');
+    let l; try { l = await Outlook.anexos(id); } catch (x) { if (janela) janela.close(); throw x; }
+    const certo = l.length === 1 ? l[0] : guia ? l.find((a) => /guia|boleto|darf/i.test(a.name)) : null;
+    if (certo) return mostrarAnexo(id, certo, janela);
+    if (janela) janela.close();
+    lista = { id, l };
+    abrir(`<h2>${e(titulo)}</h2>${l.length ? l.map((a, i) => `<div class="it"><div class="tx"><b>${e(nomeDoc(a.name))}</b></div><div class="ac"><button class="btn sm" data-act="anexo" data-n="${i}">Abrir</button></div></div>`).join('') : '<p class="empty">Este e-mail não tem documento anexado.</p>'}`);
+  }
+
   // ---------------------------------------------------------------- formulários de cliente e recorrência
   function telaCliente(k) {
     const c = clientes()[k] || {}, n = c.endereco || {}, v = c.envio || {};
@@ -445,6 +468,7 @@
     cliente: (b) => telaCliente(b.dataset.k), rec: (b) => telaRec(b.dataset.id), nota: (b) => verNota(b.dataset.i), enviar: (b) => telaEnviar(b.dataset.c),
     cnpj: (b) => buscarCnpj(b.form), 'emitir-para'(b) { S.rascunho = { cliente: b.dataset.k }; location.hash = 'emitir'; },
     pdf: (b) => baixar(b.dataset.c, 'pdf', window.open('', '_blank')), xml: (b) => baixar(b.dataset.c, 'xml'),
+    documento, anexo: (b) => mostrarAnexo(lista.id, lista.l[+b.dataset.n], window.open('', '_blank')),
     segunda: () => preparar({ ...atual, segunda: true }),
     aprovar(b) { const r = S.recs.find((x) => x.id === b.dataset.id); return preparar({ cliente: r.cliente, valor: +r.valor, descricao: r.descricao, competencia: A.hoje(), envio: r.enviar, rec: { id: r.id, data: b.dataset.d } }); },
     async pular(b) { if (!duas(b, 'Pular mesmo?')) return; await gravarRecs((l) => { (l.find((x) => x.id === b.dataset.id).puladas ||= []).push(b.dataset.d); }, 'Recorrência pulada'); pintar(); },

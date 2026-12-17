@@ -21,10 +21,10 @@
   }
 
   // Mensagem avulsa da contabilidade que traz uma conta a pagar (ex.: taxa da Prefeitura).
-  function avulsa(assunto, corpo, quando, link) {
+  function avulsa(assunto, corpo, quando, link, id) {
     const t = limpo(corpo), v = /R\$\s*([\d.,]+)/.exec(t), x = /Vencimento:?\s*(?:em\s*)?(\d{2}\/\d{2}\/\d{4})/i.exec(t);
     const nome = String(assunto || '').replace(/^.*?[–—]\s*/, '').trim() || 'Mensagem da contabilidade';
-    return { documento: nome, recebido: dia(quando), link, valor: v && x ? num(v[1]) : null, vencimento: x ? isoBR(x[1]) : null };
+    return { id, documento: nome, recebido: dia(quando), link, valor: v && x ? num(v[1]) : null, vencimento: x ? isoBR(x[1]) : null };
   }
 
   function obrigacoes(docs, avulsas, banco, hoje) {
@@ -33,10 +33,10 @@
       const das = x.documento === 'Guia do Simples (DAS)';
       if (x.competencia && (das || x.documento === 'DCTFWeb / guia do INSS')) {
         lista.push({ nome: das ? 'Simples Nacional (DAS)' : 'INSS do pró-labore (DCTFWeb)', competencia: x.competencia, quem: 'MINISTERIO',
-          valor: x.valor, vencimento: x.vencimento, desde: x.recebido, link: x.link });
+          valor: x.valor, vencimento: x.vencimento, desde: x.recebido, link: x.link, email: x.id });
       }
     }
-    for (const x of avulsas) if (x.valor && x.vencimento) lista.push({ nome: x.documento, valor: x.valor, vencimento: x.vencimento, desde: x.recebido, link: x.link });
+    for (const x of avulsas) if (x.valor && x.vencimento) lista.push({ nome: x.documento, valor: x.valor, vencimento: x.vencimento, desde: x.recebido, link: x.link, email: x.id });
     const vistos = new Set();
     for (const r of banco) {
       const id = r.contraparte + r.vencimento;

@@ -219,3 +219,6 @@ details.mais summary{cursor:pointer;font-weight:500;font-size:13.5px;min-height:
 .ctb .cd{color:var(--mut);white-space:nowrap;width:1%}
 .meses th:first-child,.meses td:first-child{position:sticky;left:0;background:var(--card);z-index:1;min-width:200px}
 @media(max-width:760px){.meses th:first-child,.meses td:first-child{min-width:150px;max-width:165px;white-space:normal}.ctb td,.ctb th{padding:9px 6px;font-size:12.5px}.ctb td.nv2{padding-left:14px}.ctb td.nv3{padding-left:20px}.ctb td.nv4,.ctb td.nv5,.ctb td.nv6{padding-left:26px}.plano .cd{white-space:normal;width:74px;overflow-wrap:anywhere;font-size:11.5px}}
+
+.oculto input[name=valor],.oculto input[name=desconto]{-webkit-text-security:disc;text-security:disc}
+.oculto .barras i{height:40%!important}

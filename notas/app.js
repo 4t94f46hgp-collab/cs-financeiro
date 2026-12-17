@@ -71,7 +71,9 @@
   function pintar() {
     const t = tela(), nome = TELAS.find((x) => x && x[0] === t)[2], pend = S.carregado ? pendencias().length + naoEnviadas().length : 0;
     $('#nav').innerHTML = TELAS.map((x) => (x ? `<a class="nbt${x[0] === t ? ' on' : ''}" href="#${x[0]}"${x[0] === t ? ' aria-current="page"' : ''} title="${x[2]}">${ic(x[1])}<span class="l">${x[2]}</span>${x[0] === 'inicio' && pend ? `<span class="n" aria-label="${pend} pendentes">${pend}</span>` : ''}</a>` : '<span class="esp"></span><hr>')).join('') +
+      `<button class="nbt" data-act="ocultar" title="${Oculto.ligado() ? 'Mostrar' : 'Ocultar'} valores">${ic(Oculto.ligado() ? 'olho-x' : 'olho')}<span class="l">${Oculto.ligado() ? 'Mostrar' : 'Ocultar'} valores</span></button>` +
       `<button class="nbt" data-act="tema" title="Trocar tema">${ic('moon')}<span class="l">Tema ${document.documentElement.dataset.theme === 'dark' ? 'claro' : 'escuro'}</span></button>`;
+    $('#obtn').innerHTML = ic(Oculto.ligado() ? 'olho-x' : 'olho'); $('#obtn').setAttribute('aria-label', Oculto.ligado() ? 'Mostrar valores' : 'Ocultar valores');
     $('#mtitulo').textContent = nome; document.title = nome + ' · CS Notas';
     if (!S.carregado && !['ajustes', 'semana', 'contabil'].includes(t)) { $('#view').innerHTML = boasVindas(); return; }
     const falha = S.erro ? `<div class="note bad" role="alert">${e(S.erro)} ${S.carregado ? 'Mostrando os últimos dados salvos.' : ''} <button class="btn sm" data-act="atualizar">Tentar de novo</button></div>` : '';
@@ -565,6 +567,10 @@
 
   const ACAO = {
     menu() { const on = document.body.classList.toggle('menu'); $('#mbtn').setAttribute('aria-expanded', on); },
+    ocultar() {
+      if (presa) return toast('Espere terminar: o pedido está em andamento.');
+      const sim = !Oculto.ligado(); Oculto.por(sim); fechar(); toast(sim ? 'Valores ocultos. Continuam assim até você tocar em Mostrar valores.' : 'Valores visíveis.');
+    },
     fechar, tema() { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; localStorage.setItem('cs-notas-tema', t); pintar(); },
     modo(b) { S.amb = b.dataset.v; localStorage.setItem('cs-notas-amb', S.amb); pintar(); },
     ver(b) { S.ver = b.dataset.v; pintar(); },
@@ -617,12 +623,17 @@
       if ($('#drawer .roda')) falhou('Não deu certo', x); else toast(x.message);
     } finally { if (b && b.isConnected) b.disabled = false; }
   }
+  // Com os valores ocultos, não abre documento nem código de barras (mostram valores) e não emite nem cancela nota sem ver o valor.
+  const TRANCA = ['documento', 'anexo', 'doc-ctb', 'pdf', 'xml', 'baixar-doc', 'copiar', 'cobranca', 'aprovar', 'segunda', 'cancelar', 'confirmar-cancelamento'], AVISO_OCULTO = 'Os valores estão ocultos. Para isso, toque antes em Mostrar valores, no menu.';
   document.addEventListener('click', (ev) => {
+    const fora = ev.target.closest('#drawer a[target=_blank], #view a[target=_blank]');
+    if (fora && Oculto.ligado() && /nfse|conexa/i.test(fora.href) && !/github\.com/.test(fora.host)) { ev.preventDefault(); return toast(AVISO_OCULTO); }
     const b = ev.target.closest('[data-act]');
     if (!b || !ACAO[b.dataset.act]) { if (ev.target.closest('#nav a')) document.body.classList.remove('menu'); return; }
+    if (Oculto.ligado() && TRANCA.includes(b.dataset.act)) return toast(AVISO_OCULTO);
     rodar(b, () => ACAO[b.dataset.act](b));
   });
-  document.addEventListener('submit', (ev) => { const f = ev.target.closest('[data-form]'); ev.preventDefault(); if (f) rodar(f, () => FORM[f.dataset.form](f)); });
+  document.addEventListener('submit', (ev) => { const f = ev.target.closest('[data-form]'); ev.preventDefault(); if (f && Oculto.ligado() && ['emitir', 'confirmar', 'cancelar'].includes(f.dataset.form)) return toast(AVISO_OCULTO); if (f) rodar(f, () => FORM[f.dataset.form](f)); });
   document.addEventListener('input', (ev) => {
     const t = ev.target; t.classList.remove('erro');
     if (t.id === 'ctb-busca') { S.ctbBusca = t.value; const p = t.selectionStart; pintar(); const x = $('#ctb-busca'); x.focus(); x.setSelectionRange(p, p); }

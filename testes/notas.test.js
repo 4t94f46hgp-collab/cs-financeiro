@@ -135,3 +135,11 @@ test('pedidos ao Outlook em fila, com nova tentativa', async () => {
   const r = await Promise.all(Array.from({ length: 12 }, (_, i) => ctx.window.Outlook.anexos('m' + i)));
   assert.equal(r.length, 12); assert.equal(pico, 3); assert.equal(n, 14);
 });
+
+test('ocultar valores', () => {
+  const { cobrir } = require('../notas/oculto.js');
+  assert.equal(cobrir('DAS de R$ 1.518,00 vence dia 21/12/2026'), 'DAS de R$ •••• vence dia 21/12/2026');
+  for (const v of ['R$\u00a024.000,01', '-R$\u00a0428,31', 'R$ 300']) assert.equal(cobrir(v), 'R$ ••••');
+  for (const v of ['32.000,00', '(1.920,00)', '0,01']) assert.equal(cobrir(v), '••••');
+  for (const v of ['Nota nº 3', '69.388.555/0001-59', '1.1.01.005.009', '17/12/2026', '286 dias', 'Total 2026', '(=) Lucro']) assert.equal(cobrir(v), v);
+});

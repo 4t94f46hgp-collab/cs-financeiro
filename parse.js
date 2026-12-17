@@ -12,7 +12,7 @@
 
   function categoria(nome, tipo) {
     const n = (nome || '').toUpperCase();
-    if (n.includes('MINISTERIO DA FAZENDA') || n.includes('RECEITA FEDERAL')) return 'Impostos';
+    if (/MINISTERIO DA FAZENDA|RECEITA FEDERAL|^DAS\b|SIMPLES NACIONAL|\bDARF\b|\bDAMSP\b|PREFEITURA/.test(n)) return 'Impostos';
     if (n.includes('CARLOS ANTONIO DE SOUZA')) return 'Sócio';
     if (n.includes('MOVO')) return 'Contabilidade';
     if (tipo === 'Entrada') return 'Receita de serviços';
@@ -141,7 +141,7 @@
       if (!bol.has(id)) bol.set(id, { id, obrigacao: 'Boleto ' + r.contraparte, competencia: null, vencimento: r.vencimento, valor: r.valor, favorecido: r.contraparte, desde: r.data });
     }
     ob.push(...bol.values());
-    const mesmo = (a, b) => { const w = (a || '').toUpperCase().split(/\s+/)[0]; return !!w && (b || '').toUpperCase().includes(w); };
+    const mesmo = (a, b) => { const w = (a || '').toUpperCase().split(/\s+/)[0]; return !!w && ((b || '').toUpperCase().includes(w) || (w === 'MINISTERIO' && categoria(b, 'Saída') === 'Impostos')); };
     for (const o of [...ob].sort((a, b) => (a.valor == null) - (b.valor == null))) {
       let p;
       if (o.valor != null) {

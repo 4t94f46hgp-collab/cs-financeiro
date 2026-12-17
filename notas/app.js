@@ -15,7 +15,7 @@
   const A = Agenda, MENSAGEM = 'Olá, tudo bem?\n\nSegue em anexo a nota fiscal referente aos serviços prestados em {nome_do_mes}/{ano}.\n\nQualquer dúvida, fico à disposição.\n\nObrigado,\nCarlos Souza';
 
   const S = { amb: localStorage.getItem('cs-notas-amb') || 'homologacao', empresa: null, recs: [], envios: [], indice: { notas: [], sincronizado: {} }, carregado: false, erro: '',
-    ver: 'producao', semana: 0, mail: null, comAnexo: new Set(), mailErro: '', busca: '', rascunho: {} };
+    ver: 'producao', semana: 0, mail: null, comAnexo: new Set(), guias: {}, mailErro: '', busca: '', rascunho: {} };
   const prod = () => S.amb === 'producao';
   const clientes = () => (S.empresa && S.empresa.clientes) || {};
   const nomeCli = (k) => (clientes()[k] || {}).nome || k;
@@ -161,7 +161,7 @@
       const abrirDoc = (x, id, guia) => (S.comAnexo.has(id) ? `<button class="btn sm" data-act="documento" data-m="${e(id)}" data-t="${e(x.nome || x.documento)}"${guia ? ' data-guia="1"' : ''}>Abrir</button>` : '');
       const mov = (l, vazio) => (l.length ? l.map((x) => `<div class="it"><div class="tx"><b>${e(x.contraparte)}</b><span>${br(x.data)} · ${e(x.categoria)}</span></div><div class="vl">${brl(x.valor)}</div></div>`).join('') : `<p class="empty">${vazio}</p>`);
       const ST = { vencido: ['bad', 'Vencido, sem pagamento'], proximo: ['warn', 'Vence em até 7 dias'], futuro: ['', 'A vencer'], conferir: ['warn', 'Valor só na guia em PDF'] };
-      const ob = (o) => `<div class="it"><div class="tx"><b>${e(o.nome)}</b><span>${[o.competencia && `Competência ${o.competencia.slice(5)}/${o.competencia.slice(0, 4)}`, o.vencimento && 'Vence ' + br(o.vencimento), o.pago_em && 'Pago em ' + br(o.pago_em) + (o.atraso ? `, ${o.atraso} dia${o.atraso > 1 ? 's' : ''} depois do vencimento` : '')].filter(Boolean).join(' · ')}</span></div><div class="vl">${brl(o.valor)}</div><div class="ac">${o.situacao === 'pago' ? `<span class="st ${o.atraso ? 'warn' : 'ok'}">Pago</span>` : `<span class="st ${ST[o.situacao][0]}">${ST[o.situacao][1]}</span>`}${abrirDoc(o, o.email, true)}</div></div>`;
+      const ob = (o) => `<div class="it"><div class="tx"><b>${e(o.nome)}</b><span>${[o.competencia && `Competência ${o.competencia.slice(5)}/${o.competencia.slice(0, 4)}`, o.vencimento && 'Vence ' + br(o.vencimento), o.pago_em && 'Pago em ' + br(o.pago_em) + (o.atraso ? `, ${o.atraso} dia${o.atraso > 1 ? 's' : ''} depois do vencimento` : '')].filter(Boolean).join(' · ')}</span></div><div class="vl">${brl(o.valor)}</div><div class="ac">${o.situacao === 'pago' ? `<span class="st ${o.atraso ? 'warn' : 'ok'}">Pago</span>` : `<span class="st ${ST[o.situacao][0]}">${ST[o.situacao][1]}</span>${codigoDe(o) && o.situacao !== 'vencido' ? `<button class="btn pri sm" data-act="copiar" data-m="${e(o.email)}">Copiar código</button>` : ''}`}${abrirDoc(o, o.email, true)}</div></div>`;
       const R = r.relatorio;
       return topo + `<div class="note ${r.alerta}"><b>${e(r.titulo)}</b></div>` + (r.certificado !== null ? `<div class="note warn">O certificado digital vence em ${r.certificado} dias (30/09/2027).</div>` : '') +
         `<div class="kp"><div class="k"><small>Entrou</small><b>${brl(r.total_entradas)}</b></div><div class="k"><small>Saiu</small><b>${brl(r.total_saidas)}</b></div><div class="k"><small>Diferença</small><b>${brl(r.total_entradas - r.total_saidas)}</b></div></div>
@@ -197,17 +197,18 @@
       const rel = [], av = [];
       for (const x of m) { const t = (x.body || {}).content || x.bodyPreview, r = Resumo.relatorio(x.subject, t, x.receivedDateTime, x.webLink); if (r) rel.push(r); else av.push(Resumo.avulsa(x.subject, t, x.receivedDateTime, x.webLink, x.id)); }
       S.comAnexo = new Set([...o, ...m].filter((x) => x.hasAttachments).map((x) => x.id));
-      S.mail = { banco: CSParse.parseBanco(b), docs: CSParse.parseContabil(o), relatorios: rel, avulsas: av };
+      const mail = { banco: CSParse.parseBanco(b), docs: CSParse.parseContabil(o), relatorios: rel, avulsas: av };
+      S.mail = mail; lerGuias(mail);
     } catch (x) { S.mailErro = x.message; }
     if (tela() === 'semana') pintar();
   }
 
   // ---------------------------------------------------------------- gaveta e avisos
   let antes = null, presa = false;
-  function abrir(html) { if (!$('#drawer').classList.contains('open')) antes = document.activeElement; $('#dw').innerHTML = html; $('#drawer').classList.add('open'); document.body.classList.add('gaveta'); $('#drawer .pan').scrollTop = 0; $('#drawer .pan').focus(); }
+  function abrir(html) { aberto = null; $('#drawer').classList.remove('largo'); if (!$('#drawer').classList.contains('open')) antes = document.activeElement; $('#dw').innerHTML = html; $('#drawer').classList.add('open'); document.body.classList.add('gaveta'); $('#drawer .pan').scrollTop = 0; $('#drawer .pan').focus(); }
   function fechar() {
     if (presa) return toast('Espere terminar: o pedido está em andamento.');
-    $('#drawer').classList.remove('open'); document.body.classList.remove('gaveta'); $('#dw').innerHTML = ''; if (antes && antes.isConnected) antes.focus(); pintar();
+    $('#drawer').classList.remove('open', 'largo'); aberto = null; document.body.classList.remove('gaveta'); $('#dw').innerHTML = ''; if (antes && antes.isConnected) antes.focus(); pintar();
   }
   let tt; function toast(t) { const x = $('#toast'); x.textContent = t; x.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => x.classList.remove('on'), 4500); }
   const roda = (t) => `<div class="roda" role="status"><i></i><span id="anda">${t}</span></div>`;
@@ -327,33 +328,67 @@
     try { S.envios = await GH.gravar('app/envios.json', (l) => { l.push(reg); }, 'Nota enviada por e-mail', []); } catch (x) { toast('E-mail enviado, mas não consegui registrar o envio.'); }
     return para;
   }
-  async function baixar(chave, tipo, janela) {
-    const n = achar(chave);
-    try {
-      const u = URL.createObjectURL(new Blob([await GH.arquivo(n[tipo])], { type: tipo === 'pdf' ? 'application/pdf' : 'application/xml' }));
-      if (janela && !janela.closed) janela.location = u; else Object.assign(document.createElement('a'), { href: u, download: nomeArq(n, tipo) }).click();
-      setTimeout(() => URL.revokeObjectURL(u), 120e3);
-    } catch (x) { if (janela) janela.close(); toast(x.message); }
-  }
-
-  // Abre o documento que veio no e-mail: a guia, se for uma conta; a lista, se houver vários.
+  // ---------------------------------------------------------------- documentos na tela
   const nomeDoc = (n) => { const t = String(n || 'Documento').replace(/\.[a-z0-9]{2,4}$/i, '').replace(/_+/g, ' ').replace(/\s*69388555000159/g, '').replace(/\s+-\s+/g, ': ').trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
-  async function mostrarAnexo(id, a, janela) {
+  const baixarBlob = (blob, nome) => { const u = URL.createObjectURL(blob); Object.assign(document.createElement('a'), { href: u, download: nome }).click(); setTimeout(() => URL.revokeObjectURL(u), 120e3); };
+  const ePdf = (a) => /\.pdf$/i.test(a.name || ''), lidos = new Map();
+  async function pegar(id, a) { const k = id + a.id; if (!lidos.has(k)) lidos.set(k, (await Outlook.anexo(id, a)).blob); return lidos.get(k); }
+  // De vários anexos, a conta é o que tem "guia" no nome.
+  const aGuia = (l) => (l.length === 1 ? l[0] : l.find((a) => /guia|boleto|darf/i.test(a.name)));
+  let aberto = null;
+  async function visualizar(titulo, obter, { voltar, extra = '' } = {}) {
+    const eu = { voltar };
+    abrir(`<h2>${e(titulo)}</h2>${extra}<div class="acoes">${voltar ? '<button class="btn" data-act="voltar-doc">Voltar</button>' : ''}<button class="btn" data-act="zoom" aria-pressed="false" disabled>${ic('search')}Ampliar</button><button class="btn" data-act="baixar-doc" disabled>${ic('down')}Baixar</button></div><div class="folhas" tabindex="0" aria-label="Documento">${roda('Abrindo o documento.')}</div>`);
+    $('#drawer').classList.add('largo'); aberto = eu;
     try {
-      const { pdf, blob } = await Outlook.anexo(id, a), u = URL.createObjectURL(blob);
-      if (pdf && janela && !janela.closed) janela.location = u; else { if (janela) janela.close(); Object.assign(document.createElement('a'), { href: u, download: a.name }).click(); }
-      setTimeout(() => URL.revokeObjectURL(u), 120e3);
-    } catch (x) { if (janela) janela.close(); throw x; }
+      Object.assign(eu, await obter());
+      if (aberto !== eu) return;
+      await Leitor.desenhar(eu.blob, $('#dw .folhas'));
+      if (aberto === eu) $$('#dw .acoes .btn').forEach((b) => { b.disabled = false; });
+    } catch (x) {
+      if (aberto !== eu) return;
+      const b = $('#dw [data-act=baixar-doc]'); if (b) b.disabled = !eu.blob;
+      $('#dw .folhas').innerHTML = `<div class="note bad" role="alert" style="margin:0">${e(x.codigo ? x.message : 'Não consegui mostrar este documento.' + (eu.blob ? ' Use Baixar.' : ' Tente de novo.'))}</div>`;
+    }
   }
-  let lista = null;
+  const conta = (id) => (S.mail ? Resumo.obrigacoes(S.mail.docs, S.mail.avulsas, S.mail.banco, A.hoje()).find((o) => o.email === id) : null);
+  // Só devolve o código de conta em aberto e com o valor igual ao do e-mail.
+  const codigoDe = (o) => { const g = o && S.guias[o.email], c = g && g.codigo; return c && o.situacao !== 'pago' && (o.valor == null || c.valor == null || Math.abs(c.valor - o.valor) < 0.01) ? c : null; };
+  function quadroCodigo(o) {
+    if (o.situacao === 'pago') return `<div class="note ok">Esta conta já foi paga em ${br(o.pago_em)}. Por isso o código não aparece aqui.</div>`;
+    const c = codigoDe(o), velha = o.situacao === 'vencido' ? '<div class="note bad">Esta guia já venceu. Peça outra ao contador, com o valor atualizado.</div>' : '';
+    if (!c) return velha + '<div class="note warn">Não consegui ler o código desta guia com segurança. Use o que está no documento.</div>';
+    return velha + `<div class="cod"><span class="muted small">Código de barras · ${brl(c.valor ?? o.valor)}${o.vencimento ? ' · vence ' + br(o.vencimento) : ''}</span><b>${e(c.mostrar)}</b><button class="btn pri" data-act="copiar" data-m="${e(o.email)}">Copiar código</button></div>`;
+  }
+  async function verAnexo(id, a, titulo, voltar) {
+    if (!ePdf(a)) return baixarBlob(await pegar(id, a), a.name);
+    const o = conta(id), guia = o && (!voltar || /guia/i.test(a.name));
+    return visualizar(titulo, async () => ({ blob: await pegar(id, a), nome: a.name }), { voltar, extra: guia ? quadroCodigo(o) : '' });
+  }
+  // Abre a guia, se for uma conta, ou a lista, se o e-mail trouxer vários documentos.
   async function documento(b) {
-    const { m: id, t: titulo, guia } = b.dataset, varios = !guia && /DRE \+|Guia do Simples/.test(titulo), janela = varios ? null : window.open('', '_blank');
-    let l; try { l = await Outlook.anexos(id); } catch (x) { if (janela) janela.close(); throw x; }
-    const certo = l.length === 1 ? l[0] : guia ? l.find((a) => /guia|boleto|darf/i.test(a.name)) : null;
-    if (certo) return mostrarAnexo(id, certo, janela);
-    if (janela) janela.close();
-    lista = { id, l };
-    abrir(`<h2>${e(titulo)}</h2>${l.length ? l.map((a, i) => `<div class="it"><div class="tx"><b>${e(nomeDoc(a.name))}</b></div><div class="ac"><button class="btn sm" data-act="anexo" data-n="${i}">Abrir</button></div></div>`).join('') : '<p class="empty">Este e-mail não tem documento anexado.</p>'}`);
+    const { m: id, t: titulo, guia } = b.dataset, l = await Outlook.anexos(id), certo = l.length === 1 ? l[0] : guia ? aGuia(l) : null;
+    if (certo) return verAnexo(id, certo, titulo);
+    const lista = () => { abrir(`<h2>${e(titulo)}</h2>${l.length ? l.map((a, i) => `<div class="it"><div class="tx"><b>${e(nomeDoc(a.name))}</b></div><div class="ac"><button class="btn sm" data-act="anexo" data-n="${i}">Abrir</button></div></div>`).join('') : '<p class="empty">Este e-mail não tem documento anexado.</p>'}`); aberto = { id, l, lista }; };
+    lista();
+  }
+  // Lê as guias em aberto depois dos e-mails, para o código, o valor e o vencimento já saírem na lista.
+  async function lerGuias(mail) {
+    const h = A.hoje(), semValor = mail.docs.filter((d) => /^DCTFWeb/.test(d.documento) && d.valor == null && d.recebido >= A.somar(h, -45)).map((d) => d.id);
+    const abertas = Resumo.obrigacoes(mail.docs, mail.avulsas, mail.banco, h).filter((o) => o.situacao !== 'pago' && o.email).map((o) => o.email);
+    const ids = [...new Set([...semValor, ...abertas])];
+    await Promise.all(ids.map(async (id) => {
+      try {
+        if (!S.guias[id]) {
+          let t;
+          if (S.comAnexo.has(id)) { const a = aGuia(await Outlook.anexos(id)); if (!a || !ePdf(a)) return; t = await Leitor.texto(await pegar(id, a)); } else t = await Outlook.corpo(id);
+          S.guias[id] = { codigo: Codigo.achar(t), vencimento: Codigo.vencimento(t) };
+        }
+        const d = mail.docs.find((x) => x.id === id && x.valor == null), g = S.guias[id];
+        if (d && g.codigo) { d.valor = g.codigo.valor; d.vencimento ||= g.vencimento; }
+      } catch (x) { console.warn('Guia:', x.message); }
+    }));
+    if (ids.length && S.mail === mail && tela() === 'semana' && !$('#drawer').classList.contains('open')) pintar();
   }
 
   // ---------------------------------------------------------------- formulários de cliente e recorrência
@@ -467,8 +502,15 @@
     agenda(b) { guarda.por('cs-notas-agenda', b.checked); if (b.checked) avisosAgenda(); toast(b.checked ? 'Avisos ligados.' : 'Avisos desligados. Os que já estão na agenda continuam lá.'); },
     cliente: (b) => telaCliente(b.dataset.k), rec: (b) => telaRec(b.dataset.id), nota: (b) => verNota(b.dataset.i), enviar: (b) => telaEnviar(b.dataset.c),
     cnpj: (b) => buscarCnpj(b.form), 'emitir-para'(b) { S.rascunho = { cliente: b.dataset.k }; location.hash = 'emitir'; },
-    pdf: (b) => baixar(b.dataset.c, 'pdf', window.open('', '_blank')), xml: (b) => baixar(b.dataset.c, 'xml'),
-    documento, anexo: (b) => mostrarAnexo(lista.id, lista.l[+b.dataset.n], window.open('', '_blank')),
+    pdf: (b) => { const n = achar(b.dataset.c); return visualizar(`Nota nº ${n.numero}`, async () => ({ blob: await GH.arquivo(n.pdf), nome: nomeArq(n, 'pdf') }), { voltar: () => verNota(idNota(n)) }); }, async xml(b) { const n = achar(b.dataset.c); baixarBlob(await GH.arquivo(n.xml), nomeArq(n, 'xml')); },
+    documento, anexo: (b) => { const { id, l, lista } = aberto, a = l[+b.dataset.n]; return verAnexo(id, a, nomeDoc(a.name), lista); },
+    'voltar-doc': () => aberto.voltar(), 'baixar-doc': () => baixarBlob(aberto.blob, aberto.nome),
+    zoom(b) { const on = $('#dw .folhas').classList.toggle('zoom'); b.setAttribute('aria-pressed', on); b.lastChild.textContent = on ? 'Reduzir' : 'Ampliar'; },
+    async copiar(b) {
+      const o = conta(b.dataset.m), c = codigoDe(o); if (!c) throw new Error('Não achei o código desta conta.');
+      try { await navigator.clipboard.writeText(c.linha); } catch (x) { throw new Error('O navegador não deixou copiar. Abra a guia e copie o código de lá.'); }
+      toast(`Código copiado: ${o.nome}, ${brl(c.valor ?? o.valor)}. Cole no banco, em pagar boleto.`);
+    },
     segunda: () => preparar({ ...atual, segunda: true }),
     aprovar(b) { const r = S.recs.find((x) => x.id === b.dataset.id); return preparar({ cliente: r.cliente, valor: +r.valor, descricao: r.descricao, competencia: A.hoje(), envio: r.enviar, rec: { id: r.id, data: b.dataset.d } }); },
     async pular(b) { if (!duas(b, 'Pular mesmo?')) return; await gravarRecs((l) => { (l.find((x) => x.id === b.dataset.id).puladas ||= []).push(b.dataset.d); }, 'Recorrência pulada'); pintar(); },

@@ -32,7 +32,8 @@
     for (const x of docs) {
       const das = x.documento === 'Guia do Simples (DAS)';
       if (x.competencia && (das || x.documento === 'DCTFWeb / guia do INSS')) {
-        lista.push({ nome: das ? 'Simples Nacional (DAS)' : 'INSS do pró-labore (DCTFWeb)', competencia: x.competencia, quem: 'MINISTERIO',
+        lista.push({ nome: das ? 'Simples Nacional (DAS)' : 'INSS do pró-labore (DCTFWeb)', competencia: x.competencia,
+          quem: das ? /MINISTERIO DA FAZENDA|RECEITA FEDERAL|^DAS\b|SIMPLES NACIONAL/i : /MINISTERIO DA FAZENDA|RECEITA FEDERAL|\bDARF\b|DCTF|\bINSS\b/i,
           valor: x.valor, vencimento: x.vencimento, desde: x.recebido, link: x.link, email: x.id });
       }
     }
@@ -43,13 +44,13 @@
       if (r.tipo !== 'Boleto a vencer' || vistos.has(id)) continue;
       vistos.add(id);
       const primeiro = banco.filter((b) => b.tipo === r.tipo && b.contraparte + b.vencimento === id).map((b) => b.data).sort()[0];
-      lista.push({ nome: 'Boleto ' + r.contraparte, quem: r.contraparte.split(/\s+/)[0], valor: r.valor, vencimento: r.vencimento, desde: primeiro, link: r.link });
+      lista.push({ nome: 'Boleto ' + r.contraparte, quem: new RegExp(r.contraparte.split(/\s+/)[0].replace(/[^\p{L}\d]/gu, '.'), 'i'), email: r.id, valor: r.valor, vencimento: r.vencimento, desde: primeiro, link: r.link });
     }
     const repetida = new Set();
     const unicas = lista.filter((o) => { const k = [o.nome, o.competencia, o.vencimento, o.valor].join('|'); return !repetida.has(k) && repetida.add(k); });
     for (const o of unicas.sort((a, b) => (a.valor == null) - (b.valor == null) || (a.desde < b.desde ? -1 : 1))) {
       const ini = A.somar(o.desde, -2), fim = A.somar(o.vencimento || o.desde, 60);
-      const p = pagos.filter((x) => !x.usado && (!o.quem || x.contraparte.toUpperCase().includes(o.quem.toUpperCase())) &&
+      const p = pagos.filter((x) => !x.usado && (!o.quem || o.quem.test(x.contraparte)) &&
         (o.valor == null || Math.abs(x.valor - o.valor) < 0.01) && x.data >= ini && x.data <= fim).sort((a, b) => (a.data < b.data ? -1 : 1))[0];
       if (p) { p.usado = true; o.pago_em = p.data; o.valor ??= p.valor; }
       o.atraso = p && o.vencimento && p.data > o.vencimento ? Math.round((new Date(p.data) - new Date(o.vencimento)) / 864e5) : 0;

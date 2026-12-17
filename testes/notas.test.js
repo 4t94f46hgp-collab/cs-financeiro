@@ -47,3 +47,24 @@ test('relatório com os dois textos que a contabilidade já usou', () => {
   assert.deepEqual([a.faturamento, a.impostos, a.sobrou, a.prolabore, a.dividendos], [1000, 70, 900.1, 100, 800]);
   assert.equal(R.relatorio('Outro assunto', '', '2026-12-02T23:36:00Z'), null);
 });
+
+const C = require('../notas/codigo.js');
+test('código de guia: acha, confere e recusa o que não bate', () => {
+  const b = ['85870000001', '00000385260', '52071626334', '38077844828'].join('');
+  const c = (b.slice(0, 3) + C.dv11(b.slice(0, 3) + b.slice(4)) + b.slice(4)).match(/\d{11}/g).map((x) => `${x}-${C.dv11(x)}`).join('  ');
+  const r = C.achar(`Documento 100000000017 ${c} AUTENTICAÇÃO 100000000017 ${c} CNPJ`);
+  assert.equal(r.linha.length, 48); assert.equal(r.valor, 100);
+  assert.equal(C.achar(c.replace('38077844828', '38077844829')), null);
+  assert.equal(C.vencimento('Pagar até: 18/12/2026'), '2026-12-18');
+  assert.equal(C.achar('nada aqui'), null);
+});
+test('pagamentos de guia com o nome que o banco usa', () => {
+  const b = P.parseBanco([
+    m('Seu pagamento foi confirmado!', 'O seu pagamento da empresa X para Das - Simples Nacional no valor de R$ 300,00 foi efetuado', '2026-12-17T11:49:59Z'),
+    m('Seu pagamento foi confirmado!', 'O seu pagamento da empresa X para Darf/darf-simples 0385 no valor de R$ 50,00 foi efetuado', '2026-12-17T11:49:41Z'),
+    m('Sua transferência Pix foi realizada com sucesso!', 'CASA DAS FLORES - R$ 300,00\r\n', '2026-12-16T11:49:41Z')]);
+  assert.deepEqual(b.map((x) => x.categoria).sort(), ['Impostos', 'Impostos', 'Outras despesas']);
+  const r = R.montar({ banco: b, docs, avulsas: [], relatorios: [] }, '2026-12-11', '2026-12-17', '2026-12-17');
+  assert.deepEqual(r.abertas, []); assert.deepEqual(r.pagas.map((o) => o.pago_em), ['2026-12-17', '2026-12-17']);
+  assert.deepEqual(P.obrigacoes(docs, b, '2026-12-17').map((o) => o.situacao), ['Pago', 'Pago']);
+});

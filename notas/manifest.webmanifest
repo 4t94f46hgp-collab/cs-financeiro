@@ -1,0 +1,16 @@
+{
+  "name": "CS Notas",
+  "short_name": "CS Notas",
+  "description": "Emissão, consulta e envio das notas da CS Serviços Administrativos",
+  "lang": "pt-BR",
+  "id": "/cs-financeiro/notas/",
+  "start_url": "./",
+  "scope": "../",
+  "display": "standalone",
+  "background_color": "#f6f7f9",
+  "theme_color": "#1a1a1c",
+  "icons": [
+    { "src": "icones/192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icones/512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

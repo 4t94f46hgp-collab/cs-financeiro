@@ -248,6 +248,7 @@
 
   // ---------- início ----------
   async function start() {
+    if (window.CS_DESVIO) return;
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
     if (!C.CLIENT_ID || /COLE_AQUI/.test(C.CLIENT_ID)) {
       $('setup-redirect').textContent = CSAuth.redirectUri();

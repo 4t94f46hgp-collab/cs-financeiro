@@ -80,3 +80,11 @@ Regras:
 | `auth.js` | Login Microsoft (OAuth 2.0 + PKCE, sem servidor) |
 | `config.js` | ID do app no Azure, remetentes e data inicial |
 | `manifest.webmanifest`, `sw.js`, `icons/` | Instalação no celular e funcionamento offline |
+
+## CS Notas (`notas/`)
+
+Aplicativo para emitir, consultar e enviar notas, em https://4t94f46hgp-collab.github.io/cs-financeiro/notas/
+
+- Não há dados da empresa neste repositório: clientes, notas e certificado ficam no repositório privado do faturamento.
+- O login da Microsoft volta pela página principal; `desvio.js` devolve para o CS Notas quando foi ele que pediu.
+- Testes: `node --test testes/notas.test.js`

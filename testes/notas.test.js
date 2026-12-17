@@ -1,0 +1,49 @@
+// node --test testes/   (dados inventados)
+const test = require('node:test'), assert = require('node:assert');
+const A = require('../notas/agenda.js'), R = require('../notas/resumo.js'), P = require('../parse.js');
+
+test('feriados e dia útil anterior ao dia 20', () => {
+  assert.equal(A.pascoa(2027), '2027-03-28');
+  assert.equal(A.util('2027-02-09'), false); // Carnaval
+  const r = { unidade: 'mes', intervalo: 1, dia: 20, ajuste: 'antes', inicio: '2027-01-01', ativa: true };
+  assert.deepEqual(A.ocorrencias(r, '2027-06-30'), ['2027-01-19', '2027-02-19', '2027-03-19', '2027-04-19', '2027-05-19', '2027-06-18']);
+  assert.equal(A.frase(r), 'Todo mês, no dia útil anterior ao dia 20');
+});
+test('último dia, intervalos, semana, pular e fim', () => {
+  const b = { inicio: '2027-01-01', ativa: true };
+  assert.deepEqual(A.ocorrencias({ ...b, unidade: 'mes', intervalo: 1, dia: 31, ajuste: 'exato' }, '2027-03-31'), ['2027-01-31', '2027-02-28', '2027-03-31']);
+  assert.deepEqual(A.ocorrencias({ ...b, unidade: 'mes', intervalo: 3, dia: 5, ajuste: 'exato', inicio: '2026-11-10', fim: '2027-06-01' }), ['2027-02-05', '2027-05-05']);
+  const s = { ...b, unidade: 'semana', intervalo: 2, dia_semana: 5, ajuste: 'util_antes' };
+  assert.deepEqual(A.ocorrencias(s, '2027-02-01'), ['2027-01-15', '2027-01-29']);
+  assert.deepEqual(A.pendentes({ ...s, inicio: '2027-01-02', feitas: { '2027-01-08': 'x' }, puladas: ['2027-01-22'] }, '2027-02-05'), ['2027-02-05']);
+  assert.deepEqual(A.pendentes({ ...s, ativa: false }, '2027-02-05'), []);
+});
+test('textos com a data', () => {
+  assert.equal(A.preencher('NF {mes}/{ano} de {nome_do_mes} {x}, até {ultimo_dia}', '2027-02-19'), 'NF 02/2027 de fevereiro {x}, até 28/02/2027');
+});
+
+const m = (subject, bodyPreview, receivedDateTime) => ({ id: subject + receivedDateTime, subject, bodyPreview, receivedDateTime, webLink: null });
+const banco = P.parseBanco([
+  m('Sua transferência Pix foi realizada com sucesso!', 'ESCRITORIO CONTABIL LTDA - R$ 100,00\r\n\r\nTransferência', '2026-12-14T15:00:00Z'),
+  m('Você tem um boleto de cobrança de Escritorio Contabil para 10/12/2026', 'boleto no valor de R$ 100,00 irá vencer', '2026-12-08T10:00:00Z'),
+  m('Você tem um boleto de cobrança de Escritorio Contabil para 10/12/2026', 'boleto no valor de R$ 100,00 irá vencer', '2026-12-03T10:00:00Z'),
+  m('Você recebeu uma transferência Pix!', 'recebeu uma transferência Pix no valor de R$ 5000,00 de CLIENTE SA.', '2026-12-12T01:00:00Z'),
+]);
+const docs = P.parseContabil([
+  m('Guia do Simples Nacional de 11/2026', 'com vencimento em 21/12/2026 no valor de R$ 300,00, o relatório', '2026-12-02T23:00:00Z'),
+  m('DCTF Web - Mensal de 11/2026', 'Segue', '2026-11-30T06:00:00Z'),
+]);
+test('resumo da semana', () => {
+  const avulsas = [R.avulsa('Empresa – Taxa da Prefeitura', '<div>TFE: R$ 50,35</div><div>Vencimento: 11/01/2027</div>', '2026-12-12T01:19:00Z', null)];
+  const r = R.montar({ banco, docs, avulsas, relatorios: [] }, '2026-12-11', '2026-12-17', '2026-12-17');
+  assert.equal(r.titulo.replace(/\s/g, ' '), 'Simples Nacional (DAS) de R$ 300,00 vence dia 21/12 e ainda está sem pagamento.');
+  assert.equal(r.total_entradas, 5000); assert.equal(r.total_saidas, 100);
+  assert.deepEqual(r.pagas.map((o) => [o.nome, o.atraso]), [['Boleto Escritorio Contabil', 4]]);
+  assert.deepEqual(r.abertas.map((o) => o.situacao).sort(), ['conferir', 'futuro', 'proximo']);
+  assert.deepEqual(r.documentos.map((x) => x.documento), ['Taxa da Prefeitura']);
+});
+test('relatório com os dois textos que a contabilidade já usou', () => {
+  const a = R.relatorio('Relatório Movo 11/2026 - X', '<b>SOBROU NO SEU BOLSO ESTE MÊS</b> R$ 900,10 Sendo <b>R$ 100,00</b> que já caíram na sua conta como pró-labore. <b>ENTROU NO MÊS</b><br/>R$ 1.000,00 IMPOSTOS R$ 70,00 DESPESAS R$ 29,90 você retirou <strong>R$ 800,00</strong> como distribuição de lucros', '2026-12-02T23:36:00Z');
+  assert.deepEqual([a.faturamento, a.impostos, a.sobrou, a.prolabore, a.dividendos], [1000, 70, 900.1, 100, 800]);
+  assert.equal(R.relatorio('Outro assunto', '', '2026-12-02T23:36:00Z'), null);
+});

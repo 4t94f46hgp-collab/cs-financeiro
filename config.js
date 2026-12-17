@@ -13,6 +13,7 @@ window.CS_CONFIG = {
   REMETENTE_BANCO: 'naoresponda@cora.com.br',
   REMETENTE_CONTABIL: 'noreply@omie.com.br',
   REMETENTE_RELATORIO: 'contato@movocontabilidade.com.br',
+  REMETENTE_ESCRITORIO: 'financeiro@meres.com.br',
 
   // Lê e-mails a partir desta data
   DESDE: '2026-09-01',

@@ -27,6 +27,20 @@
     return { id, documento: nome, recebido: dia(quando), link, valor: v && x ? num(v[1]) : null, vencimento: x ? isoBR(x[1]) : null };
   }
 
+  // Escritório virtual: a fatura do mês vira conta a pagar; a nota fiscal, documento. O resto (lembretes, avisos) fica de fora.
+  function escritorio(assunto, resumo, quando, link, id) {
+    const t = String(resumo || '').replace(/\s+/g, ' '), base = { id, recebido: dia(quando), link, valor: null, vencimento: null };
+    if (/nota fiscal est[aá] pronta/i.test(assunto || '')) {
+      const u = /https:\/\/meres\.conexa\.app\/index\.php\?r=nfse\/imprimir&id=[a-f0-9]{16,64}/i.exec(t);
+      return { ...base, documento: 'Nota fiscal da Mères (escritório)', url: u ? u[0] : null };
+    }
+    if (/fatura chegou/i.test(assunto || '')) {
+      const v = /Total a pagar\s*(?:R\$\s*)?([\d.]*\d,\d{2})/i.exec(t), x = /Vencimento:\s*(\d{2}\/\d{2}\/\d{4})/i.exec(t);
+      return { ...base, documento: 'Fatura da Mères (escritório)', valor: v ? num(v[1]) : null, vencimento: x ? isoBR(x[1]) : null, quem: /MERES/i, juros: true };
+    }
+    return null;
+  }
+
   function obrigacoes(docs, avulsas, banco, hoje) {
     const lista = [], pagos = banco.filter((r) => r.tipo === 'Saída').map((r) => ({ ...r, usado: false }));
     for (const x of docs) {
@@ -37,7 +51,7 @@
           valor: x.valor, vencimento: x.vencimento, desde: x.recebido, link: x.link, email: x.id });
       }
     }
-    for (const x of avulsas) if (x.valor && x.vencimento) lista.push({ nome: x.documento, valor: x.valor, vencimento: x.vencimento, desde: x.recebido, link: x.link, email: x.id });
+    for (const x of avulsas) if (x.valor && x.vencimento) lista.push({ nome: x.documento, valor: x.valor, vencimento: x.vencimento, desde: x.recebido, link: x.link, email: x.id, quem: x.quem, juros: x.juros });
     const vistos = new Set();
     for (const r of banco) {
       const id = r.contraparte + r.vencimento;
@@ -51,7 +65,7 @@
     for (const o of unicas.sort((a, b) => (a.valor == null) - (b.valor == null) || (a.desde < b.desde ? -1 : 1))) {
       const ini = A.somar(o.desde, -2), fim = A.somar(o.vencimento || o.desde, 60);
       const p = pagos.filter((x) => !x.usado && (!o.quem || o.quem.test(x.contraparte)) &&
-        (o.valor == null || Math.abs(x.valor - o.valor) < 0.01) && x.data >= ini && x.data <= fim).sort((a, b) => (a.data < b.data ? -1 : 1))[0];
+        (o.valor == null || Math.abs(x.valor - o.valor) < 0.01 || (o.juros && x.valor > o.valor && x.valor <= o.valor * 1.1)) && x.data >= ini && x.data <= fim).sort((a, b) => (a.data < b.data ? -1 : 1))[0];
       if (p) { p.usado = true; o.pago_em = p.data; o.valor ??= p.valor; }
       o.atraso = p && o.vencimento && p.data > o.vencimento ? Math.round((new Date(p.data) - new Date(o.vencimento)) / 864e5) : 0;
       o.situacao = p ? 'pago' : !o.vencimento ? 'conferir' : o.vencimento < hoje ? 'vencido' : o.vencimento <= A.somar(hoje, 7) ? 'proximo' : 'futuro';
@@ -78,6 +92,6 @@
       relatorio: d.relatorios.find((r) => na(r.recebido)) || null, certificado: cert < 60 ? cert : null,
     };
   }
-  const api = { montar, relatorio, avulsa, obrigacoes };
+  const api = { montar, relatorio, avulsa, escritorio, obrigacoes };
   if (typeof module !== 'undefined') module.exports = api; else raiz.Resumo = api;
 })(typeof window !== 'undefined' ? window : globalThis);

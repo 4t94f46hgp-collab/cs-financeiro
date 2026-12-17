@@ -68,3 +68,15 @@ test('pagamentos de guia com o nome que o banco usa', () => {
   assert.deepEqual(r.abertas, []); assert.deepEqual(r.pagas.map((o) => o.pago_em), ['2026-12-17', '2026-12-17']);
   assert.deepEqual(P.obrigacoes(docs, b, '2026-12-17').map((o) => o.situacao), ['Pago', 'Pago']);
 });
+test('escritório: fatura paga com juros e nota fiscal', () => {
+  const f = R.escritorio('X - Sua fatura chegou', 'Total a pagar\r\n\r\n59,00\r\n\r\nVencimento: 28/11/2026\r\n', '2026-11-13T14:59:03Z', null, 'f');
+  assert.deepEqual([f.valor, f.vencimento], [59, '2026-11-28']);
+  const n = R.escritorio('Sua nota fiscal está pronta - Y', 'Link para visualizar: https://meres.conexa.app/index.php?r=nfse/imprimir&id=0123456789abcdef0123456789abcdef\r\n', '2026-12-11T09:58:01Z', null, 'n');
+  assert.ok(n.url.endsWith('0123456789abcdef0123456789abcdef'));
+  assert.equal(R.escritorio('Sua nota fiscal está pronta', 'https://outro.site/index.php?r=nfse/imprimir&id=0123456789abcdef', '2026-12-11T09:58:01Z').url, null);
+  assert.equal(R.escritorio('Sua fatura vence em 3 dias', '59,00', '2026-11-25T09:58:01Z'), null);
+  const b = P.parseBanco([m('Sua transferência Pix foi realizada com sucesso!', 'MERES ESCRITORIOS LTDA - R$ 60,34\r\n', '2026-12-08T18:00:00Z')]);
+  const o = R.obrigacoes([], [f, n], b, '2026-12-17');
+  assert.deepEqual(o.map((x) => [x.situacao, x.atraso]), [['pago', 10]]);
+  assert.deepEqual(R.montar({ banco: b, docs: [], avulsas: [f, n], relatorios: [] }, '2026-12-11', '2026-12-17', '2026-12-17').documentos.map((x) => x.documento), ['Nota fiscal da Mères (escritório)']);
+});

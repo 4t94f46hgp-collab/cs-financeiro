@@ -152,13 +152,13 @@
 
     semana() {
       const fim = A.somar(A.hoje(), -7 * S.semana), ini = A.somar(fim, -6);
-      const topo = hero('Resumo <b>semanal</b>', `De ${br(ini)} a ${br(fim)}, lido dos e-mails da Cora, da Omie e da Movo.`, `<button class="hbtn" data-act="semana" data-n="1">Semana anterior</button><button class="hbtn" data-act="semana" data-n="-1"${S.semana ? '' : ' disabled'}>Próxima</button>${Outlook.ligado() ? `<button class="hbtn lime" data-act="ler-mail">${ic('refresh')}Atualizar</button>` : ''}`);
+      const topo = hero('Resumo <b>semanal</b>', `De ${br(ini)} a ${br(fim)}, lido dos e-mails da Cora, da Omie, da Movo e da Mères.`, `<button class="hbtn" data-act="semana" data-n="1">Semana anterior</button><button class="hbtn" data-act="semana" data-n="-1"${S.semana ? '' : ' disabled'}>Próxima</button>${Outlook.ligado() ? `<button class="hbtn lime" data-act="ler-mail">${ic('refresh')}Atualizar</button>` : ''}`);
       if (!Outlook.ligado()) return topo + `<section class="card"><div class="passos">${passoMS(1)}</div></section>`;
       if (S.mailErro) return topo + `<div class="note bad" role="alert">${e(S.mailErro)} <button class="btn sm" data-act="ler-mail">Tentar de novo</button></div>`;
       if (!S.mail) { lerMail(); return topo + '<div class="roda"><i></i><span>Lendo os e-mails da empresa.</span></div>'; }
       const r = Resumo.montar(S.mail, ini, fim, A.hoje());
       // Abre o documento anexado. Sem anexo (boletos da Cora), não há botão: o link do Outlook não abre a mensagem.
-      const abrirDoc = (x, id, guia) => (S.comAnexo.has(id) ? `<button class="btn sm" data-act="documento" data-m="${e(id)}" data-t="${e(x.nome || x.documento)}"${guia ? ' data-guia="1"' : ''}>Abrir</button>` : '');
+      const abrirDoc = (x, id, guia) => (S.comAnexo.has(id) ? `<button class="btn sm" data-act="documento" data-m="${e(id)}" data-t="${e(x.nome || x.documento)}"${guia ? ' data-guia="1"' : ''}>Abrir</button>` : x.url ? `<a class="btn sm" target="_blank" rel="noopener noreferrer" href="${e(x.url)}">Abrir no site</a>` : '');
       const mov = (l, vazio) => (l.length ? l.map((x) => `<div class="it"><div class="tx"><b>${e(x.contraparte)}</b><span>${br(x.data)} · ${e(x.categoria)}</span></div><div class="vl">${brl(x.valor)}</div></div>`).join('') : `<p class="empty">${vazio}</p>`);
       const ST = { vencido: ['bad', 'Vencido, sem pagamento'], proximo: ['warn', 'Vence em até 7 dias'], futuro: ['', 'A vencer'], conferir: ['warn', 'Valor só na guia em PDF'] };
       const ob = (o) => `<div class="it"><div class="tx"><b>${e(o.nome)}</b><span>${[o.competencia && `Competência ${o.competencia.slice(5)}/${o.competencia.slice(0, 4)}`, o.vencimento && 'Vence ' + br(o.vencimento), o.pago_em && 'Pago em ' + br(o.pago_em) + (o.atraso ? `, ${o.atraso} dia${o.atraso > 1 ? 's' : ''} depois do vencimento` : '')].filter(Boolean).join(' · ')}</span></div><div class="vl">${brl(o.valor)}</div><div class="ac">${o.situacao === 'pago' ? `<span class="st ${o.atraso ? 'warn' : 'ok'}">Pago</span>` : `<span class="st ${ST[o.situacao][0]}">${ST[o.situacao][1]}</span>${codigoDe(o) && o.situacao !== 'vencido' ? `<button class="btn pri sm" data-act="copiar" data-m="${e(o.email)}">Copiar código</button>` : ''}`}${abrirDoc(o, o.email, true)}</div></div>`;
@@ -193,10 +193,11 @@
     S.mailErro = ''; S.mail = null;
     const C = window.CS_CONFIG;
     try {
-      const [b, o, m] = await Promise.all([Outlook.doRemetente(C.REMETENTE_BANCO, C.DESDE), Outlook.doRemetente(C.REMETENTE_CONTABIL, C.DESDE), Outlook.doRemetente(C.REMETENTE_RELATORIO, C.DESDE, true)]);
+      const [b, o, m, w] = await Promise.all([Outlook.doRemetente(C.REMETENTE_BANCO, C.DESDE), Outlook.doRemetente(C.REMETENTE_CONTABIL, C.DESDE), Outlook.doRemetente(C.REMETENTE_RELATORIO, C.DESDE, true), C.REMETENTE_ESCRITORIO ? Outlook.doRemetente(C.REMETENTE_ESCRITORIO, C.DESDE) : []]);
       const rel = [], av = [];
       for (const x of m) { const t = (x.body || {}).content || x.bodyPreview, r = Resumo.relatorio(x.subject, t, x.receivedDateTime, x.webLink); if (r) rel.push(r); else av.push(Resumo.avulsa(x.subject, t, x.receivedDateTime, x.webLink, x.id)); }
-      S.comAnexo = new Set([...o, ...m].filter((x) => x.hasAttachments).map((x) => x.id));
+      for (const x of w) { const d = Resumo.escritorio(x.subject, x.bodyPreview, x.receivedDateTime, x.webLink, x.id); if (d) av.push(d); }
+      S.comAnexo = new Set([...o, ...m, ...w].filter((x) => x.hasAttachments).map((x) => x.id));
       const mail = { banco: CSParse.parseBanco(b), docs: CSParse.parseContabil(o), relatorios: rel, avulsas: av };
       S.mail = mail; lerGuias(mail);
     } catch (x) { S.mailErro = x.message; }

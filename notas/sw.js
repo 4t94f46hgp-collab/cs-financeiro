@@ -1,5 +1,5 @@
 // Guarda só os arquivos do aplicativo. Notas, e-mails e respostas do GitHub não passam por aqui.
-const V = 'cs-notas-v5';
+const V = 'cs-notas-v6';
 const ARQ = ['./', 'estilo.css', 'agenda.js', 'resumo.js', 'codigo.js', 'leitor.js', 'github.js', 'outlook.js', 'app.js', '../config.js', '../parse.js', 'fontes/dm-sans.woff2', 'manifest.webmanifest'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(V).then((c) => c.addAll(ARQ.map((x) => new Request(x, { cache: 'no-cache' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('cs-notas-') && k !== V).map((k) => caches.delete(k)))).then(() => self.clients.claim())));

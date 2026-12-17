@@ -80,3 +80,47 @@ test('escritório: fatura paga com juros e nota fiscal', () => {
   assert.deepEqual(o.map((x) => [x.situacao, x.atraso]), [['pago', 10]]);
   assert.deepEqual(R.montar({ banco: b, docs: [], avulsas: [f, n], relatorios: [] }, '2026-12-11', '2026-12-17', '2026-12-17').documentos.map((x) => x.documento), ['Nota fiscal da Mères (escritório)']);
 });
+
+// Contábil, com uma empresa inventada.
+const Ct = require('../notas/contabil.js');
+const L = (s) => s.trim().split('\n').map((l) => ({ x: l.search(/\S/), t: l.trim() }));
+const BAL = L(`BALANCETE CONTÁBIL
+De 01/03/2030 até 31/03/2030
+1 Ativo 100,00 900,00 100,00 900,00
+1.1 Circulante 100,00 900,00 100,00 900,00
+1.1.01 Disponível 100,00 900,00 100,00 900,00
+1.1.01.005 Bancos - Conta Corrente 100,00 900,00 100,00 900,00
+1.1.01.005.009 Banco 24 Horas 100,00 900,00 100,00 900,00
+2 Passivo 100,00 50,00 0,00 50,00
+2.1 Passivo Circulante (0,00) 0,00 0,00 (0,00)
+2.3 Patrimônio Líquido 100,00 50,00 0,00 50,00
+2.3.01 Capital Social 100,00 0,00 0,00 100,00
+2.3.01.001 Capital Social 100,00 0,00 0,00 100,00
+2.3.02 Reservas (0,00) 50,00 0,00 (50,00)
+2.3.02.004 Dividendos (0,00) 50,00 0,00 (50,00)
+3 Receitas (0,00) 0,00 900,00 900,00
+5 Despesas (0,00) 50,00 0,00 (50,00)
+Resultado do período 850,00
+Resultado do mês 850,00`);
+const DRE = L(`DEMONSTRAÇÃO DO RESULTADO DO EXERCÍCIO
+De 01/03/2030 até 31/03/2030
+Receita Operacional 900,00 C
+     Venda de Serviços 900,00 C
+(+/-) Despesas Operacionais 50,00 D
+Resultando Antes da CSLL e IRPJ 850,00 C
+(=) Lucro Líquido do Exercício 850,00 C`);
+test('balancete vira balanço fechado', () => {
+  const b = Ct.balancete(BAL), p = Ct.balanco({ '2030-03': b }, ['2030-03']), v = (l, n) => l.find((x) => x.nome === n).v['2030-03'];
+  assert.equal(b.mes, '2030-03'); assert.equal(b.completo, true); assert.equal(b.resultado, 850); assert.equal(b.contas.find((c) => c.codigo === '1.1.01.005.009').nome, 'Banco 24 Horas');
+  assert.equal(v(p.ativo, 'Ativo'), 900); assert.equal(v(p.passivo, 'Passivo e patrimônio líquido'), 900); assert.equal(p.patrimonio['2030-03'], 900);
+  assert.deepEqual(p.passivo.map((x) => x.nome), ['Passivo e patrimônio líquido', 'Patrimônio Líquido', 'Capital Social', 'Reservas', 'Dividendos', 'Resultado acumulado']);
+  assert.deepEqual(Ct.conferir(b, Ct.dre(DRE)), []);
+  assert.deepEqual(Ct.conferir(Ct.balancete(BAL.filter((l) => !l.t.startsWith('1.1.01.005.009') && !l.t.startsWith('2.3.02'))), null), ['há contas do balancete que não somam']);
+  assert.deepEqual(Ct.conferir(b, { ...Ct.dre(DRE), lucro: 1 }), ['o lucro da DRE é diferente do balancete']);
+});
+test('DRE de vários meses', () => {
+  const d = Ct.dre(DRE), v = { ...d, itens: [{ nome: 'Receita Operacional', valor: 100 }, { nome: '(-) Deduções', valor: -10 }, { nome: '(=) Lucro Líquido do Exercício', valor: 90, total: true }] };
+  assert.equal(d.receita, 900); assert.equal(d.lucro, 850); assert.equal(d.itens[1].filho, true); assert.equal(d.itens[2].valor, -50); assert.equal(d.itens[3].nome, 'Resultado Antes da CSLL e IRPJ');
+  const t = Ct.tabelaDre({ a: d, b: v, c: Ct.dre(DRE.slice(0, 2)) }, ['c', 'a', 'b']);
+  assert.equal(t.filter((l) => l.nome.includes('Lucro')).length, 1); assert.equal(t.at(-1).soma, 940); assert.equal(Ct.dre(BAL), null); assert.equal(Ct.balancete(DRE), null);
+});

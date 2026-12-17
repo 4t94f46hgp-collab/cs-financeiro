@@ -15,7 +15,7 @@
   const A = Agenda, MENSAGEM = 'Olá, tudo bem?\n\nSegue em anexo a nota fiscal referente aos serviços prestados em {nome_do_mes}/{ano}.\n\nQualquer dúvida, fico à disposição.\n\nObrigado,\nCarlos Souza';
 
   const S = { amb: localStorage.getItem('cs-notas-amb') || 'homologacao', empresa: null, recs: [], envios: [], indice: { notas: [], sincronizado: {} }, carregado: false, erro: '',
-    ver: 'producao', semana: 0, mail: null, comAnexo: new Set(), lixo: new Set(), guias: {}, mailErro: '', busca: '', rascunho: {} };
+    ver: 'producao', semana: 0, mail: null, comAnexo: new Set(), lixo: new Set(), guias: {}, mailErro: '', ctb: null, ctbVer: 'dre', ctbAno: '', ctbBusca: '', busca: '', rascunho: {} };
   const prod = () => S.amb === 'producao';
   const clientes = () => (S.empresa && S.empresa.clientes) || {};
   const nomeCli = (k) => (clientes()[k] || {}).nome || k;
@@ -56,13 +56,13 @@
   }
 
   // ---------------------------------------------------------------- estrutura
-  const TELAS = [['inicio', 'home', 'Início'], ['emitir', 'mais', 'Emitir nota'], ['notas', 'file', 'Notas emitidas'], ['clientes', 'users', 'Clientes'], ['recorrencias', 'cal', 'Recorrências'], ['semana', 'chart', 'Resumo semanal'], null, ['ajustes', 'gear', 'Ajustes']];
+  const TELAS = [['inicio', 'home', 'Início'], ['emitir', 'mais', 'Emitir nota'], ['notas', 'file', 'Notas emitidas'], ['clientes', 'users', 'Clientes'], ['recorrencias', 'cal', 'Recorrências'], ['semana', 'chart', 'Resumo semanal'], ['contabil', 'livro', 'Contábil'], null, ['ajustes', 'gear', 'Ajustes']];
   const tela = () => { const t = location.hash.slice(1); return TELAS.some((x) => x && x[0] === t) ? t : 'inicio'; };
   const pendencias = () => S.recs.flatMap((r) => A.pendentes(r).map((data) => ({ r, data })));
   const naoEnviadas = () => notas().filter((n) => n.situacao === 'autorizada' && n.origem === 'servidor' && !envioDe(n.chave));
 
   function hero(titulo, sub, botoes = '') {
-    const fiscal = !['semana', 'notas'].includes(tela());
+    const fiscal = !['semana', 'notas', 'contabil'].includes(tela());
     return `<header class="hero"><div class="hero-row"><div><h1>${titulo}</h1><p class="sub">${sub}</p>${!fiscal ? '' : `<span class="badge${prod() ? ' valendo' : ''}">${prod() ? 'Valendo: notas com valor fiscal' : 'Modo teste: notas sem valor fiscal'}</span>`}</div>
       <div class="who">${!fiscal ? '' : `<div class="seg" role="group" aria-label="Modo"><button data-act="modo" data-v="homologacao" aria-pressed="${!prod()}">Teste</button><button data-act="modo" data-v="producao" aria-pressed="${prod()}">Valendo</button></div>`}${botoes}</div></div></header>`;
   }
@@ -73,9 +73,10 @@
     $('#nav').innerHTML = TELAS.map((x) => (x ? `<a class="nbt${x[0] === t ? ' on' : ''}" href="#${x[0]}"${x[0] === t ? ' aria-current="page"' : ''} title="${x[2]}">${ic(x[1])}<span class="l">${x[2]}</span>${x[0] === 'inicio' && pend ? `<span class="n" aria-label="${pend} pendentes">${pend}</span>` : ''}</a>` : '<span class="esp"></span><hr>')).join('') +
       `<button class="nbt" data-act="tema" title="Trocar tema">${ic('moon')}<span class="l">Tema ${document.documentElement.dataset.theme === 'dark' ? 'claro' : 'escuro'}</span></button>`;
     $('#mtitulo').textContent = nome; document.title = nome + ' · CS Notas';
-    if (!S.carregado && !['ajustes', 'semana'].includes(t)) { $('#view').innerHTML = boasVindas(); return; }
+    if (!S.carregado && !['ajustes', 'semana', 'contabil'].includes(t)) { $('#view').innerHTML = boasVindas(); return; }
     const falha = S.erro ? `<div class="note bad" role="alert">${e(S.erro)} ${S.carregado ? 'Mostrando os últimos dados salvos.' : ''} <button class="btn sm" data-act="atualizar">Tentar de novo</button></div>` : '';
     $('#view').innerHTML = VISTAS[t]().replace('</header>', '</header>' + falha);
+    $$('#view .meses').forEach((x) => { x.scrollLeft = x.scrollWidth; });
   }
 
   // ---------------------------------------------------------------- telas
@@ -172,6 +173,38 @@
         '<p class="desc">Entradas e saídas vêm dos avisos da Cora por e-mail. Não é o saldo da conta.</p>';
     },
 
+    contabil() {
+      const topo = hero('Dados <b>contábeis</b>', 'DRE, balanço patrimonial e plano de contas, lidos dos PDFs que a Movo manda todo mês.', Outlook.ligado() ? `<button class="hbtn lime" data-act="ler-mail">${ic('refresh')}Atualizar</button>` : '');
+      const roda2 = topo + '<div class="roda"><i></i><span>Lendo os documentos da contabilidade.</span></div>';
+      if (!Outlook.ligado()) return topo + `<section class="card"><div class="passos">${passoMS(1)}</div></section>`;
+      if (S.mailErro) return topo + `<div class="note bad" role="alert">${e(S.mailErro)} <button class="btn sm" data-act="ler-mail">Tentar de novo</button></div>`;
+      if (!S.mail) { lerMail(); return roda2; }
+      if (!S.ctb) lerContabil(S.mail);
+      if (S.ctb.lendo) return roda2;
+      const C = S.ctb, todos = mesesCtb(), falhas = C.falhas.length ? `<div class="note warn" role="alert">Não consegui ler ${C.falhas.map((d) => `${e(d.documento)} de ${d.competencia ? mesAno(d.competencia) : br(d.recebido)}`).join(', ')}. Os números abaixo estão sem esse documento. <button class="btn sm" data-act="ctb-de-novo">Tentar de novo</button></div>` : '';
+      if (!todos.length) return topo + falhas + '<p class="empty">Nenhuma DRE ou balancete encontrado nos e-mails da contabilidade.</p>';
+      const anos = [...new Set(todos.map((m) => m.slice(0, 4)))], ano = anos.includes(S.ctbAno) ? S.ctbAno : anos[anos.length - 1], ms = todos.filter((m) => m.startsWith(ano)), u = ms[ms.length - 1], comBal = ms.filter((m) => C.bal[m]), ub = comBal[comBal.length - 1];
+      const erros = ms.flatMap((m) => { const f = Contabil.conferir(C.bal[m], C.dre[m]); return f.length ? [`${mesAno(m)}: ${f.join('; ')}`] : []; });
+      const bp = ub ? Contabil.balanco(C.bal, comBal) : null, D = C.dre[u];
+      const pills = (l, act, v, rot) => `<div class="pills" role="group" aria-label="${rot}">${l.map(([k, r]) => `<button class="pill" data-act="${act}" data-v="${k}" aria-pressed="${k === v}">${r}</button>`).join('')}</div>`;
+      const tab = (cab, linhas) => `<div class="scroll meses"><table class="ctb"><thead><tr><th>${cab[0]}</th>${cab.slice(1).map((x) => `<th class="n">${x}</th>`).join('')}</tr></thead><tbody>${linhas.join('')}</tbody></table></div>`;
+      const lin = (nome, nv, vs, forte) => `<tr class="${forte ? 'tot' : ''}"><td class="nv${nv}">${e(nome)}</td>${vs.map((v) => `<td class="n">${cont(v)}</td>`).join('')}</tr>`;
+      const VER = {
+        dre: () => cartao('chart', 'Demonstração do resultado', Contabil.tabelaDre(C.dre, ms).length ? tab(['Valores em reais', ...ms.map(mesAno), 'Total ' + ano], Contabil.tabelaDre(C.dre, ms).map((l) => lin(l.nome, l.filho ? 2 : 1, [...ms.map((m) => l.v[m]), l.soma], l.total))) : '<p class="empty">Sem movimento no período.</p>', '', 'Receita e despesa de cada mês. Entre parênteses, o que diminui o resultado.'),
+        bp: () => (!bp ? '<p class="empty">Nenhum balancete neste ano.</p>' : ['ativo', 'passivo'].map((k) => cartao(k === 'ativo' ? 'sobe' : 'down', k === 'ativo' ? 'Ativo' : 'Passivo e patrimônio líquido', tab(['Valores em reais', ...comBal.map(mesAno)], bp[k].map((x) => lin(x.nome, x.nivel, comBal.map((m) => x.v[m]), x.nivel < 3))), '', k === 'ativo' ? 'O que a empresa tem, no último dia de cada mês.' : 'O que a empresa deve e o que é do sócio.')).join('') +
+          '<p class="desc">A Movo manda o balancete, não o balanço pronto. Este foi montado a partir dele: o resultado acumulado, que o balancete mostra em receitas e despesas, entra aqui no patrimônio líquido. Não substitui o balanço assinado pelo contador.</p>'),
+        plano() {
+          const q = S.ctbBusca.trim().toLowerCase(), l = Contabil.plano(C.bal, ms).filter((c) => !q || c.nome.toLowerCase().includes(q) || c.codigo.startsWith(q));
+          return cartao('livro', 'Plano de contas', `<div class="filtros"><div class="busca">${ic('search')}<input class="f" id="ctb-busca" type="search" placeholder="Código ou nome da conta" aria-label="Buscar conta" value="${e(S.ctbBusca)}"></div></div>${l.length ? `<div class="scroll"><table class="ctb plano"><thead><tr><th>Código</th><th>Conta</th><th class="n">Saldo em ${ub ? mesAno(ub) : ''}</th></tr></thead><tbody>${l.map((c) => `<tr class="cl${c.analitica ? '' : ' tot'}" data-act="conta" data-k="${e(c.codigo)}"><td class="cd">${e(c.codigo)}</td><td class="nv${q ? 1 : Math.min(c.nivel, 6)}"><button class="lk" data-act="conta" data-k="${e(c.codigo)}">${e(c.nome)}</button></td><td class="n">${cont(c.meses[ub] && c.meses[ub].saldo)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="empty">${q ? 'Nenhuma conta com essa busca.' : 'Nenhuma conta neste ano.'}</p>`}`, '', 'Só as contas que já apareceram nos balancetes. Toque em uma para ver o movimento mês a mês. O plano completo, com as contas ainda sem uso, precisa ser pedido à Movo.');
+        },
+      };
+      const docs = ms.slice().reverse().flatMap((m) => (C.docs[m] || []).map((x) => ({ m, x })));
+      return topo + falhas + (erros.length ? `<div class="note warn" role="alert"><b>Os documentos não fecham.</b> ${e(erros.join('. '))}. Vale perguntar à Movo.</div>` : '') +
+        `<div class="kp"><div class="k"><small>Receita de ${mesAno(u)}</small><b>${D ? brl(D.receita) : '—'}</b></div><div class="k"><small>Lucro de ${mesAno(u)}</small><b>${D ? brl(D.lucro) : '—'}</b></div><div class="k"><small>Patrimônio líquido${ub ? ' em ' + mesAno(ub) : ''}</small><b>${bp ? brl(bp.patrimonio[ub]) : '—'}</b></div></div>
+        <div class="filtros ctbf">${pills([['dre', 'DRE'], ['bp', 'Balanço'], ['plano', 'Plano de contas']], 'ctb-ver', S.ctbVer, 'O que mostrar')}${anos.length > 1 ? pills(anos.map((a) => [a, a]), 'ctb-ano', ano, 'Ano') : ''}</div>` + VER[S.ctbVer]() +
+        cartao('file', 'Documentos originais', docs.map(({ m, x }) => `<div class="it docu"><div class="tx"><b>${x.nome} de ${mesAno(m)}</b><span>Recebido ${br(x.recebido)}</span></div><div class="ac"><button class="btn sm" data-act="doc-ctb" data-k="${m}" data-n="${C.docs[m].indexOf(x)}" aria-label="Abrir ${x.nome} de ${mesAno(m)}">Abrir</button></div></div>`).join(''));
+    },
+
     ajustes() {
       const i = ((S.empresa || {}).ibscbs) || {}, cert = diasCert(), s = ((S.empresa || {}).servico_padrao) || {};
       return hero('<b>Ajustes</b>', 'Conexões, códigos fiscais e avisos.') + avisoTravado() +
@@ -190,7 +223,7 @@
       <label class="ck todo"><input type="checkbox" name="iss_retido"${r.iss_retido ? ' checked' : ''}><span>O cliente retém o ISS desta nota</span></label></div>`;
 
   async function lerMail() {
-    S.mailErro = ''; S.mail = null;
+    S.mailErro = ''; S.mail = null; S.ctb = null;
     const C = window.CS_CONFIG;
     try {
       const [b, o, m, w] = await Promise.all([Outlook.doRemetente(C.REMETENTE_BANCO, C.DESDE), Outlook.doRemetente(C.REMETENTE_CONTABIL, C.DESDE), Outlook.doRemetente(C.REMETENTE_RELATORIO, C.DESDE, true), C.REMETENTE_ESCRITORIO ? Outlook.doRemetente(C.REMETENTE_ESCRITORIO, C.DESDE) : []]);
@@ -203,7 +236,32 @@
       const mail = { banco: CSParse.parseBanco(b), docs: CSParse.parseContabil(o), relatorios: rel, avulsas: av };
       S.mail = mail; lerGuias(mail);
     } catch (x) { S.mailErro = x.message; }
-    if (tela() === 'semana') pintar();
+    if (['semana', 'contabil'].includes(tela())) pintar();
+  }
+
+  // ---------------------------------------------------------------- contábil
+  // Lê a DRE e o balancete de cada mês. Se a contabilidade reenviar um mês, vale o mais novo.
+  async function lerContabil(mail) {
+    const c = (S.ctb = { lendo: true, dre: {}, bal: {}, docs: {}, falhas: [] });
+    const ds = mail.docs.filter((d) => /DRE|Balancete/.test(d.documento) && S.comAnexo.has(d.id));
+    const lidos = await Promise.all(ds.map(async (d) => {
+      try {
+        const as = (await Outlook.anexos(d.id)).filter((a) => ePdf(a) && /dre|balancete/i.test(a.name));
+        return await Promise.all(as.map(async (a) => { const l = await Leitor.linhas(await pegar(d.id, a)), r = Contabil.balancete(l), x = r ? null : Contabil.dre(l); if (!r && !x) throw new Error('Formato novo: ' + a.name); return { d, a, r, x }; }));
+      } catch (x) { console.warn('Contábil:', x.message); c.falhas.push(d); return []; }
+    }));
+    for (const { d, a, r, x } of lidos.flat()) { const onde = r ? c.bal : c.dre, v = r || x; if (onde[v.mes]) continue; onde[v.mes] = v; (c.docs[v.mes] ||= []).push({ id: d.id, a, nome: r ? 'Balancete' : 'DRE', recebido: d.recebido }); }
+    c.lendo = false;
+    if (S.ctb === c && tela() === 'contabil' && !$('#drawer').classList.contains('open')) pintar();
+  }
+  const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'], mesAno = (m) => `${MES[+m.slice(5) - 1]}/${m.slice(2, 4)}`;
+  const cont = (v) => (v == null || Math.abs(v) < 0.005 ? '<span class="muted">–</span>' : v < 0 ? `(${campoValor(-v)})` : campoValor(v));
+  const mesesCtb = () => [...new Set([...Object.keys(S.ctb.dre), ...Object.keys(S.ctb.bal)])].sort();
+  function verConta(k) {
+    const ms = mesesCtb(), c = Contabil.plano(S.ctb.bal, ms).find((x) => x.codigo === k); if (!c) return;
+    abrir(`<h2>${e(c.nome)}</h2><p class="desc">Conta ${e(c.codigo)} · ${c.analitica ? 'analítica, recebe lançamentos' : 'sintética, soma as contas de baixo'}</p>
+      <div class="scroll"><table class="ctb"><thead><tr><th>Mês</th><th class="n">Saldo anterior</th><th class="n">Débito</th><th class="n">Crédito</th><th class="n">Saldo final</th></tr></thead><tbody>${ms.filter((m) => c.meses[m]).reverse().map((m) => { const x = c.meses[m]; return `<tr><td>${mesAno(m)}</td><td class="n">${cont(x.anterior)}</td><td class="n">${cont(x.debito)}</td><td class="n">${cont(x.credito)}</td><td class="n"><b>${cont(x.saldo)}</b></td></tr>`; }).join('')}</tbody></table></div>
+      <p class="desc">Valores em reais. Entre parênteses, saldo negativo, como no balancete.</p>`);
   }
 
   // ---------------------------------------------------------------- gaveta e avisos
@@ -511,13 +569,15 @@
     modo(b) { S.amb = b.dataset.v; localStorage.setItem('cs-notas-amb', S.amb); pintar(); },
     ver(b) { S.ver = b.dataset.v; pintar(); },
     atualizar: () => carregar(true), 'entrar-ms': () => Outlook.entrar(), 'ler-mail': () => { lerMail(); pintar(); },
+    'ctb-ver'(b) { S.ctbVer = b.dataset.v; pintar(); }, 'ctb-ano'(b) { S.ctbAno = b.dataset.v; pintar(); }, 'ctb-de-novo'() { S.ctb = null; pintar(); }, conta: (b) => verConta(b.dataset.k),
     semana(b) { S.semana = Math.max(0, S.semana + +b.dataset.n); pintar(); },
     'sair-gh'() { GH.sair(); localStorage.removeItem('cs-notas-dados'); Object.assign(S, { carregado: false, erro: '' }); pintar(); },
-    'sair-ms'() { Outlook.sair(); S.mail = null; pintar(); },
+    'sair-ms'() { Outlook.sair(); S.mail = null; S.ctb = null; pintar(); },
     agenda(b) { guarda.por('cs-notas-agenda', b.checked); if (b.checked) avisosAgenda(); toast(b.checked ? 'Avisos ligados.' : 'Avisos desligados. Os que já estão na agenda continuam lá.'); },
     cliente: (b) => telaCliente(b.dataset.k), rec: (b) => telaRec(b.dataset.id), nota: (b) => verNota(b.dataset.i), enviar: (b) => telaEnviar(b.dataset.c),
     cnpj: (b) => buscarCnpj(b.form), 'emitir-para'(b) { S.rascunho = { cliente: b.dataset.k }; location.hash = 'emitir'; },
     pdf: (b) => { const n = achar(b.dataset.c); return visualizar(`Nota nº ${n.numero}`, async () => ({ blob: await GH.arquivo(n.pdf), nome: nomeArq(n, 'pdf') }), { voltar: () => verNota(idNota(n)) }); }, async xml(b) { const n = achar(b.dataset.c); baixarBlob(await GH.arquivo(n.xml), nomeArq(n, 'xml')); },
+    'doc-ctb'(b) { const x = S.ctb.docs[b.dataset.k][+b.dataset.n]; return verAnexo(x.id, x.a, `${x.nome} de ${mesAno(b.dataset.k)}`); },
     documento, anexo: (b) => { const { id, l, lista } = aberto, a = l[+b.dataset.n]; return verAnexo(id, a, nomeDoc(a.name), lista); },
     'voltar-doc': () => aberto.voltar(), 'baixar-doc': () => baixarBlob(aberto.blob, aberto.nome),
     zoom(b) { const on = $('#dw .folhas').classList.toggle('zoom'); b.setAttribute('aria-pressed', on); b.lastChild.textContent = on ? 'Reduzir' : 'Ampliar'; },
@@ -565,6 +625,7 @@
   document.addEventListener('submit', (ev) => { const f = ev.target.closest('[data-form]'); ev.preventDefault(); if (f) rodar(f, () => FORM[f.dataset.form](f)); });
   document.addEventListener('input', (ev) => {
     const t = ev.target; t.classList.remove('erro');
+    if (t.id === 'ctb-busca') { S.ctbBusca = t.value; const p = t.selectionStart; pintar(); const x = $('#ctb-busca'); x.focus(); x.setSelectionRange(p, p); }
     if (t.id === 'busca') { S.busca = t.value; const p = t.selectionStart; pintar(); const x = $('#busca'); x.focus(); x.setSelectionRange(p, p); }
     const f = t.closest('form[data-form=rec]'); if (f) ajustarRec(f);
   });

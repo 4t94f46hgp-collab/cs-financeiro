@@ -13,6 +13,22 @@
       return t;
     } finally { d.loadingTask.destroy(); }
   }
+  // Texto linha a linha, com a posição: as tabelas dos relatórios dependem da ordem das colunas.
+  async function linhas(blob) {
+    const d = await abrir(blob), saida = [];
+    try {
+      for (let i = 1; i <= d.numPages; i++) {
+        const l = [];
+        for (const x of (await (await d.getPage(i)).getTextContent()).items) {
+          if (!x.str || !x.str.trim()) continue;
+          const px = x.transform[4], py = x.transform[5]; let a = l.find((o) => Math.abs(o.y - py) < 2.5);
+          if (!a) l.push((a = { y: py, p: [] })); a.p.push([px, x.str.trim()]);
+        }
+        for (const a of l.sort((m, n) => n.y - m.y)) { a.p.sort((m, n) => m[0] - n[0]); saida.push({ x: a.p[0][0], t: a.p.map((z) => z[1]).join(' ').replace(/\s+/g, ' ') }); }
+      }
+      return saida;
+    } finally { d.loadingTask.destroy(); }
+  }
   async function desenhar(blob, alvo) {
     const d = await abrir(blob);
     try {
@@ -27,5 +43,5 @@
       alvo.replaceChildren(folhas);
     } finally { d.loadingTask.destroy(); }
   }
-  window.Leitor = { texto, desenhar };
+  window.Leitor = { texto, linhas, desenhar };
 })();

@@ -111,6 +111,8 @@ main{margin-left:280px;padding:22px 20px 60px 0;max-width:1500px}
 .it .tx span{color:var(--mut);font-size:13px}
 .it .vl{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
 .it .ac{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.conta{display:grid;grid-template-columns:minmax(0,1fr) 112px 92px 68px}
+.conta .si{display:flex}
 
 table{width:100%;border-collapse:collapse;font-size:13.5px}
 .scroll{overflow-x:auto;margin-top:12px}
@@ -190,7 +192,8 @@ details.mais summary{cursor:pointer;font-weight:500;font-size:13.5px;min-height:
  .kp{grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}.k{padding:12px}.k b{font-size:19px}
  .f{font-size:16px}.valor{font-size:22px}
  #drawer .pan{inset:0;width:100%;border-radius:0;padding:calc(16px + env(safe-area-inset-top)) 14px calc(40px + env(safe-area-inset-bottom))}
- .it{flex-wrap:wrap}.it .tx{flex:1 1 60%}.it .ac{width:100%;justify-content:flex-start}
+ .conta{grid-template-columns:auto 1fr auto;gap:8px 12px}.conta .tx{grid-column:1/-1}.conta .vl{text-align:left}
+ .it{flex-wrap:wrap}.it .tx{flex:1 1 60%}.it .ac{width:100%;justify-content:flex-start}.it.docu{flex-wrap:nowrap}.it.docu .ac,.it.conta .ac{width:auto}
  .stack thead{display:none}.stack tr{display:block;padding:12px 0;border-bottom:1px solid var(--bd)}.stack tr:last-child{border-bottom:0}
  .stack td{display:flex;justify-content:space-between;gap:14px;border:0;padding:3px 0;text-align:right;white-space:normal}
  .stack td::before{content:attr(data-l);color:var(--mut);font-size:13px;text-align:left;flex:none}

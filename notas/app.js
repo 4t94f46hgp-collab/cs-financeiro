@@ -157,18 +157,18 @@
       if (S.mailErro) return topo + `<div class="note bad" role="alert">${e(S.mailErro)} <button class="btn sm" data-act="ler-mail">Tentar de novo</button></div>`;
       if (!S.mail) { lerMail(); return topo + '<div class="roda"><i></i><span>Lendo os e-mails da empresa.</span></div>'; }
       const r = Resumo.montar(S.mail, ini, fim, A.hoje());
-      // Abre o documento anexado. Sem anexo (boletos da Cora), não há botão: o link do Outlook não abre a mensagem.
-      const abrirDoc = (x, id, guia) => (S.comAnexo.has(id) ? `<button class="btn sm" data-act="documento" data-m="${e(id)}" data-t="${e(x.nome || x.documento)}"${guia ? ' data-guia="1"' : ''}>Abrir</button>` : x.url ? `<a class="btn sm" target="_blank" rel="noopener noreferrer" href="${e(x.url)}">Abrir no site</a>` : '');
+      // Padrão das linhas: valor, situação e sempre um botão só, "Abrir". O resto fica na tela que ele abre.
+      const abrirDoc = (x, id, guia) => (id && (guia || x.url || S.comAnexo.has(id)) ? `<button class="btn sm" data-act="documento" data-m="${e(id)}" data-t="${e(x.nome || x.documento)}"${guia ? ' data-guia="1"' : ''}${x.url ? ` data-u="${e(x.url)}"` : ''} aria-label="Abrir ${e(x.nome || x.documento)}">Abrir</button>` : '');
       const mov = (l, vazio) => (l.length ? l.map((x) => `<div class="it"><div class="tx"><b>${e(x.contraparte)}</b><span>${br(x.data)} · ${e(x.categoria)}</span></div><div class="vl">${brl(x.valor)}</div></div>`).join('') : `<p class="empty">${vazio}</p>`);
-      const ST = { vencido: ['bad', 'Vencido, sem pagamento'], proximo: ['warn', 'Vence em até 7 dias'], futuro: ['', 'A vencer'], conferir: ['warn', 'Valor só na guia em PDF'] };
-      const ob = (o) => `<div class="it"><div class="tx"><b>${e(o.nome)}</b><span>${[o.competencia && `Competência ${o.competencia.slice(5)}/${o.competencia.slice(0, 4)}`, o.vencimento && 'Vence ' + br(o.vencimento), S.lixo.has(o.email) && 'O e-mail estava no Lixo Eletrônico', o.pago_em && 'Pago em ' + br(o.pago_em) + (o.atraso ? `, ${o.atraso} dia${o.atraso > 1 ? 's' : ''} depois do vencimento` : '')].filter(Boolean).join(' · ')}</span></div><div class="vl">${brl(o.valor)}</div><div class="ac">${o.situacao === 'pago' ? `<span class="st ${o.atraso ? 'warn' : 'ok'}">Pago</span>` : `<span class="st ${ST[o.situacao][0]}">${ST[o.situacao][1]}</span>${codigoDe(o) && o.situacao !== 'vencido' ? `<button class="btn pri sm" data-act="copiar" data-m="${e(o.email)}">Copiar código</button>` : ''}`}${abrirDoc(o, o.email, true)}${o.site && o.email ? `<button class="btn sm" data-act="cobranca" data-m="${e(o.email)}">${e(o.site)}</button>` : ''}</div></div>`;
+      const ST = { pago: ['ok', 'Pago'], vencido: ['bad', 'Vencido'], proximo: ['warn', 'Vence logo'], futuro: ['', 'A vencer'], conferir: ['warn', 'Conferir'] };
+      const ob = (o) => `<div class="it conta"><div class="tx"><b>${e(o.nome)}</b><span>${[o.competencia && `Competência ${o.competencia.slice(5)}/${o.competencia.slice(0, 4)}`, o.vencimento && 'Vence ' + br(o.vencimento), S.lixo.has(o.email) && 'O e-mail estava no Lixo Eletrônico', o.pago_em && 'Pago em ' + br(o.pago_em) + (o.atraso ? `, ${o.atraso} dia${o.atraso > 1 ? 's' : ''} depois do vencimento` : '')].filter(Boolean).join(' · ')}</span></div><div class="vl">${brl(o.valor)}</div><div class="si"><span class="st ${ST[o.situacao][0]}">${ST[o.situacao][1]}</span></div><div class="ac">${abrirDoc(o, o.email, true)}</div></div>`;
       const R = r.relatorio;
       return topo + `<div class="note ${r.alerta}"><b>${e(r.titulo)}</b></div>` + (r.certificado !== null ? `<div class="note warn">O certificado digital vence em ${r.certificado} dias (30/09/2027).</div>` : '') +
         `<div class="kp"><div class="k"><small>Entrou</small><b>${brl(r.total_entradas)}</b></div><div class="k"><small>Saiu</small><b>${brl(r.total_saidas)}</b></div><div class="k"><small>Diferença</small><b>${brl(r.total_entradas - r.total_saidas)}</b></div></div>
         <div class="grid g2">${cartao('down', 'Entradas', mov(r.entradas, 'Nenhuma entrada na semana.'))}${cartao('sobe', 'Saídas', mov(r.saidas, 'Nenhuma saída na semana.'))}</div>` +
         cartao('alert', 'Contas e obrigações', r.abertas.concat(r.pagas).map(ob).join('') || '<p class="empty">Nenhuma guia ou boleto encontrado.</p>', '', 'Em aberto hoje e pagas na semana, conferidas com os pagamentos avisados pela Cora.') +
         (R ? cartao('chart', `Relatório da Movo de ${R.competencia.slice(5)}/${R.competencia.slice(0, 4)}`, `<dl class="rs">${[['Faturamento', R.faturamento], ['Impostos', R.impostos], ['Despesas', R.despesas], ['Pró-labore líquido', R.prolabore], ['Dividendos', R.dividendos], ['A receber', R.a_receber], ['Sobrou para você', R.sobrou]].filter((x) => x[1] != null).map((x) => `<div><dt>${x[0]}</dt><dd class="n">${brl(x[1])}</dd></div>`).join('')}</dl>`) : '') +
-        cartao('file', 'Documentos da contabilidade', r.documentos.length ? r.documentos.map((x) => `<div class="it"><div class="tx"><b>${e(x.documento)}</b><span>${[x.competencia && `Competência ${x.competencia.slice(5)}/${x.competencia.slice(0, 4)}`, 'Recebido ' + br(x.recebido)].filter(Boolean).join(' · ')}</span></div><div class="ac">${abrirDoc(x, x.id)}</div></div>`).join('') : '<p class="empty">Nenhum documento novo na semana.</p>') +
+        cartao('file', 'Documentos da contabilidade', r.documentos.length ? r.documentos.map((x) => `<div class="it docu"><div class="tx"><b>${e(x.documento)}</b><span>${[x.competencia && `Competência ${x.competencia.slice(5)}/${x.competencia.slice(0, 4)}`, 'Recebido ' + br(x.recebido)].filter(Boolean).join(' · ')}</span></div><div class="ac">${abrirDoc(x, x.id)}</div></div>`).join('') : '<p class="empty">Nenhum documento novo na semana.</p>') +
         '<p class="desc">Entradas e saídas vêm dos avisos da Cora por e-mail. Não é o saldo da conta.</p>';
     },
 
@@ -358,22 +358,31 @@
   // Só devolve o código de conta em aberto e com o valor igual ao do e-mail.
   const codigoDe = (o) => { const g = o && S.guias[o.email], c = g && g.codigo; return c && !S.lixo.has(o.email) && o.situacao !== 'pago' && (o.valor == null || c.valor == null || Math.abs(c.valor - o.valor) < 0.01) ? c : null; };
   function quadroCodigo(o) {
-    if (o.situacao === 'pago') return `<div class="note ok">Esta conta já foi paga em ${br(o.pago_em)}. Por isso o código não aparece aqui.</div>`;
+    const site = (pri) => (o.site ? `<button class="btn${pri ? ' pri' : ''}" data-act="cobranca" data-m="${e(o.email)}">${o.situacao === 'pago' && o.site === 'Pagar no site' ? 'Ver no site' : e(o.site)}</button>` : '');
+    if (o.situacao === 'pago') return `<div class="note ok">Esta conta já foi paga em ${br(o.pago_em)}. Não pague de novo.</div>${o.site ? `<div class="acoes">${site()}</div>` : ''}`;
     const lixo = S.lixo.has(o.email) ? '<div class="note warn"><b>Este e-mail estava no Lixo Eletrônico.</b> Confira o favorecido no banco antes de pagar.</div>' : '';
-    if (o.site && !codigoDe(o)) return lixo + `<div class="cod"><span class="muted small">${brl(o.valor)}${o.vencimento ? ' · vence ' + br(o.vencimento) : ''}</span><b>Esta conta é paga pela página da cobrança.</b><button class="btn pri" data-act="cobranca" data-m="${e(o.email)}">${e(o.site)}</button></div>`;
+    if (o.site && !codigoDe(o)) return lixo + `<div class="cod"><span class="muted small">${brl(o.valor)}${o.vencimento ? ' · vence ' + br(o.vencimento) : ''}</span><b>Esta conta é paga pela página da cobrança.</b>${site(true)}</div>`;
     if (lixo) return lixo;
-    const c = codigoDe(o), velha = o.situacao === 'vencido' ? '<div class="note bad">Esta guia já venceu. Peça outra ao contador, com o valor atualizado.</div>' : '';
+    const c = codigoDe(o), velha = o.situacao === 'vencido' && !o.site ? '<div class="note bad">Esta guia já venceu. Peça outra ao contador, com o valor atualizado.</div>' : '';
     if (!c) return velha + '<div class="note warn">Não consegui ler o código desta guia com segurança. Use o que está no documento.</div>';
-    return velha + `<div class="cod"><span class="muted small">Código de barras · ${brl(c.valor ?? o.valor)}${o.vencimento ? ' · vence ' + br(o.vencimento) : ''}</span><b>${e(c.mostrar)}</b><button class="btn pri" data-act="copiar" data-m="${e(o.email)}">Copiar código</button></div>`;
+    return velha + `<div class="cod"><span class="muted small">Código de barras · ${brl(c.valor ?? o.valor)}${o.vencimento ? ' · vence ' + br(o.vencimento) : ''}</span><b>${e(c.mostrar)}</b><button class="btn pri" data-act="copiar" data-m="${e(o.email)}">Copiar código</button> ${site()}</div>`;
   }
   async function verAnexo(id, a, titulo, voltar) {
     if (!ePdf(a)) return baixarBlob(await pegar(id, a), a.name);
     const o = conta(id), guia = o && (!voltar || /guia/i.test(a.name));
     return visualizar(titulo, async () => ({ blob: await pegar(id, a), nome: a.name }), { voltar, extra: guia ? quadroCodigo(o) : '' });
   }
+  // Conta ou nota que chega só com um link: a mesma tela, com os dados e o botão do link.
+  function semAnexo(id, titulo, url) {
+    const o = url ? null : conta(id), dados = o ? [['Valor', brl(o.valor)], o.vencimento && ['Vencimento', br(o.vencimento)], o.pago_em && ['Pago em', br(o.pago_em)]].filter(Boolean) : [];
+    abrir(`<h2>${e(titulo)}</h2>${dados.length ? `<dl class="rs">${dados.map((x) => `<div><dt>${x[0]}</dt><dd>${x[1]}</dd></div>`).join('')}</dl>` : ''}${o ? quadroCodigo(o) : ''}
+      <p class="desc">O e-mail não trouxe o documento em anexo, só um link. Ele abre em outra aba.</p>${url ? `<div class="acoes"><a class="btn pri" target="_blank" rel="noopener noreferrer" href="${e(url)}">Ver nota no site</a></div>` : ''}`);
+  }
   // Abre a guia, se for uma conta, ou a lista, se o e-mail trouxer vários documentos.
   async function documento(b) {
-    const { m: id, t: titulo, guia } = b.dataset, l = await Outlook.anexos(id), certo = l.length === 1 ? l[0] : guia ? aGuia(l) : null;
+    const { m: id, t: titulo, guia, u } = b.dataset;
+    if (!S.comAnexo.has(id)) return semAnexo(id, titulo, u);
+    const l = await Outlook.anexos(id), certo = l.length === 1 ? l[0] : guia ? aGuia(l) : null;
     if (certo) return verAnexo(id, certo, titulo);
     const lista = () => { abrir(`<h2>${e(titulo)}</h2>${l.length ? l.map((a, i) => `<div class="it"><div class="tx"><b>${e(nomeDoc(a.name))}</b></div><div class="ac"><button class="btn sm" data-act="anexo" data-n="${i}">Abrir</button></div></div>`).join('') : '<p class="empty">Este e-mail não tem documento anexado.</p>'}`); aberto = { id, l, lista }; };
     lista();

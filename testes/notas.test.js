@@ -124,3 +124,14 @@ test('DRE de vários meses', () => {
   const t = Ct.tabelaDre({ a: d, b: v, c: Ct.dre(DRE.slice(0, 2)) }, ['c', 'a', 'b']);
   assert.equal(t.filter((l) => l.nome.includes('Lucro')).length, 1); assert.equal(t.at(-1).soma, 940); assert.equal(Ct.dre(BAL), null); assert.equal(Ct.balancete(DRE), null);
 });
+test('pedidos ao Outlook em fila, com nova tentativa', async () => {
+  const vm = require('node:vm'), fs = require('node:fs'), path = require('node:path');
+  let juntos = 0, pico = 0, recusas = 2, n = 0;
+  const guardado = { acesso: 'x', ate: Date.now() + 9e6, conta: 'a@b.c' };
+  const ctx = { console, URL, URLSearchParams, Blob, Uint8Array, atob, Date, Math, Promise, setTimeout: (f) => setTimeout(f, 1), location: { origin: 'https://x', pathname: '/', search: '' }, window: { CS_CONFIG: { CLIENT_ID: 'c' } },
+    localStorage: { getItem: () => JSON.stringify(guardado), setItem() {}, removeItem() {} }, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    fetch: async () => { n++; pico = Math.max(pico, ++juntos); await new Promise((r) => setTimeout(r, 3)); juntos--; if (recusas-- > 0) return { ok: false, status: 429, headers: new Map(), json: async () => ({}) }; return { ok: true, status: 200, json: async () => ({ value: [] }) }; } };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../notas/outlook.js'), 'utf8'), ctx);
+  const r = await Promise.all(Array.from({ length: 12 }, (_, i) => ctx.window.Outlook.anexos('m' + i)));
+  assert.equal(r.length, 12); assert.equal(pico, 3); assert.equal(n, 14);
+});

@@ -58,7 +58,20 @@
       throw semLogin();
     }
   }
-  async function graph(rota, { metodo = 'GET', corpo, extra } = {}) {
+  // O Outlook recusa muitos pedidos ao mesmo tempo. Passam três por vez, e a leitura recusada por excesso é repetida.
+  let ativos = 0; const fila = [];
+  async function graph(rota, op = {}) {
+    if (ativos >= 3) await new Promise((ok) => fila.push(ok)); else ativos++;
+    try {
+      for (let i = 0; ; i++) {
+        try { return await pedir(rota, op); } catch (x) {
+          if (x.codigo !== 429 || (op.metodo || 'GET') !== 'GET' || i >= 4) throw x;
+          await new Promise((ok) => setTimeout(ok, Math.min(x.espera || 2 ** i, 20) * 1000));
+        }
+      }
+    } finally { const p = fila.shift(); if (p) p(); else ativos--; }
+  }
+  async function pedir(rota, { metodo = 'GET', corpo, extra } = {}) {
     const token = await acesso();
     let r;
     try {
@@ -67,6 +80,7 @@
     } catch (e) { throw erro('Sem conexão com o Outlook. Tente de novo.', 'rede'); }
     if (r.status === 401) throw semLogin();
     const j = r.status === 202 || r.status === 204 ? null : await r.json().catch(() => null);
+    if (r.status === 429) throw Object.assign(erro('O Outlook está recebendo muitos pedidos. Espere um minuto e tente de novo.', 429), { espera: +r.headers.get('Retry-After') || 0 });
     if (!r.ok) throw erro(`O Outlook recusou: ${(j && j.error && j.error.message) || 'erro ' + r.status}`, r.status);
     return j;
   }

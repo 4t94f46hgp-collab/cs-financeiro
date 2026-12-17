@@ -84,7 +84,7 @@
     localStorage.setItem(K, token);
   }
   const criarChave = () => 'https://github.com/settings/personal-access-tokens/new?' + new URLSearchParams({
-    name: 'CS Notas', description: 'Aplicativo de notas', target_name: REPO.split('/')[0], expires_in: '366', contents: 'write', actions: 'write' });
+    name: 'CS Notas', description: 'Aplicativo de notas', target_name: REPO.split('/')[0], expires_in: '365', contents: 'write', actions: 'write' });
 
   window.GH = { REPO, ler, gravar, arquivo, executar, entrar, criarChave, ligado: () => !!chave(),
     vence: () => localStorage.getItem('cs-notas-gh-vence'), sair: () => { localStorage.removeItem(K); localStorage.removeItem('cs-notas-gh-vence'); } };

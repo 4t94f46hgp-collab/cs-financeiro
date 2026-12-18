@@ -23,7 +23,8 @@
   async function trocar(corpo) {
     const r = await fetch(`${AUT}/token`, { method: 'POST', body: new URLSearchParams({ client_id: cfg.CLIENT_ID, scope: ESCOPO, ...corpo }) });
     const j = await r.json();
-    if (!r.ok) throw erro(j.error_description || 'A Microsoft recusou o login.', 'login');
+    // Falha passageira da Microsoft não apaga a conexão; só a recusa do login apaga.
+    if (!r.ok) throw r.status >= 500 || r.status === 429 || j.error === 'temporarily_unavailable' ? erro('A Microsoft está fora do ar. Tente de novo em instantes.', 'rede') : erro(j.error_description || 'A Microsoft recusou o login.', 'login');
     let conta = (ler(K) || {}).conta;
     if (j.id_token) {
       const c = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(j.id_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')), (x) => x.charCodeAt(0))));

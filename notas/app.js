@@ -89,11 +89,14 @@
   const passoMS = (n = 2) => `<div class="passo${Outlook.ligado() ? ' ok' : ''}"><span class="no">${Outlook.ligado() ? ic('check') : n}</span><b>Entrar no Outlook</b>${Outlook.ligado() ? `<p>Conectado como ${e(Outlook.conta())}.</p>` : `
       <p>Para enviar as notas do seu e-mail, montar o resumo semanal e pôr os avisos na sua agenda. A Microsoft vai mostrar essas permissões para você aceitar.</p>
       <div class="acoes"><button class="btn pri" data-act="entrar-ms">${Outlook.vencido() ? 'Entrar de novo' : 'Entrar com a conta Microsoft'}</button></div>`}</div>`;
+  // No iPhone, o navegador e o ícone da Tela de Início guardam os logins em lugares diferentes.
+  const iphone = /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1), instalado = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  const avisoInstalar = () => (iphone && !instalado ? '<div class="note warn" role="note"><b>Instale antes de fazer login.</b> O login feito aqui no navegador não passa para o ícone do app. No Safari, toque em Compartilhar, depois em Adicionar à Tela de Início, e entre pelo ícone novo.</div>' : '');
   function boasVindas() {
     if (GH.ligado() && !S.erro) return `<header class="hero"><h1>Carregando suas notas</h1></header><div class="roda"><i></i><span>Lendo os dados do seu repositório.</span></div>`;
     return `<header class="hero"><h1>Suas notas, <b>em um lugar só</b></h1><p class="sub">Emita, consulte e envie as notas da CS Serviços Administrativos. São dois passos, uma vez só neste aparelho.</p></header>
       ${S.erro ? `<div class="note bad" role="alert">${e(S.erro)} <button class="btn sm" data-act="atualizar">Tentar de novo</button> ${GH.ligado() ? '<button class="btn sm" data-act="sair-gh">Trocar a chave</button>' : ''}</div>` : ''}
-      <section class="card"><div class="passos">${passoGH()}${passoMS()}</div></section>`;
+      ${avisoInstalar()}<section class="card"><div class="passos">${passoGH()}${passoMS()}</div></section>`;
   }
 
   const itemPend = ({ r, data }) => `<div class="it"><div class="tx"><b>${e(nomeCli(r.cliente))}</b><span>${data === A.hoje() ? 'Para hoje' : 'Era para ' + br(data)} · ${e(A.frase(r))}</span></div><div class="vl">${brl(r.valor)}</div>
@@ -665,6 +668,7 @@
   async function iniciar() {
     document.documentElement.dataset.theme = localStorage.getItem('cs-notas-tema') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     const g = guarda.ler('cs-notas-dados'); if (g && GH.ligado()) Object.assign(S, g, { carregado: true });
     pintar();
     try { if (await Outlook.concluir()) toast('Outlook conectado.'); } catch (x) { toast(x.message); }

@@ -106,8 +106,12 @@
   }
   const avisoTravado = () => (prod() && !S.indice.producao_liberada ? `<div class="note warn"><b>A emissão valendo ainda está travada.</b> Para liberar, crie no GitHub a variável LIBERAR_PRODUCAO com o valor SIM e depois toque em Conferir. Consultar e enviar notas já funciona.<br><a class="btn sm" target="_blank" rel="noopener noreferrer" href="https://github.com/${GH.REPO}/settings/variables/actions/new">Abrir no GitHub</a> <button class="btn sm" data-act="testar">Conferir</button></div>` : '');
   const ibsOk = () => { const i = (S.empresa || {}).ibscbs || {}; return ['cst', 'classificacao', 'indicador_operacao', 'indicador_consumidor_final'].every((k) => i[k]); };
-  const avisoIbs = () => (!ibsOk() && A.hoje() >= '2026-12-01' ? `<div class="note warn"><b>Faltam os códigos de IBS/CBS.</b> Notas de 2027 ficam bloqueadas até você preencher os quatro códigos que o contador passar. <a href="#ajustes">Preencher em Ajustes</a></div>` : '');
+  const avisoIbs = () => (!ibsOk() && A.hoje() >= '2027-02-01' ? `<div class="note warn"><b>Faltam os códigos de IBS/CBS.</b> Notas com competência a partir de 01/03/2027 ficam bloqueadas até você preencher os quatro códigos que o contador passar. <a href="#ajustes">Preencher em Ajustes</a></div>` : '');
 
+  const snOk = () => { const x = (S.empresa || {}).simples || {}; return x.envio === 'nao' || !!(x.regime_ibscbs && x.atividade); };
+  const avisoSn = () => (S.carregado && !snOk() ? `<div class="note warn"><b>Faltam dois códigos do Simples.</b> O governo prevê exigir, a partir de 15/01/2027, o regime do IBS/CBS e a atividade no Simples. Peça ao contador. <a href="#ajustes">Preencher em Ajustes</a></div>` : '');
+  const ATIV_SN = [['07', '07: serviço só do Anexo III'], ['08', '08: contábil com ISS fixo'], ['09', '09: serviço sujeito ao Fator R'], ['10', '10: transporte municipal'], ['11', '11: locação e serviço sem ISS'], ['12', '12: construção, Anexo III'], ['13', '13: construção, Anexo IV'], ['14', '14: serviço do Anexo IV'], ['90', '90: não tributada']];
+  const REG_SN = [['1', '1: IBS e CBS pelo Simples'], ['2', '2: só a CBS pelo Simples'], ['3', '3: IBS e CBS fora do Simples']];
   const VISTAS = {
     inicio() {
       const h = A.hoje(), val = notas().filter((n) => n.situacao === 'autorizada'), soma = (f) => val.filter((n) => f(n.competencia || '')).reduce((s, n) => s + +n.valor_bruto, 0);
@@ -115,7 +119,7 @@
       const meses = Array.from({ length: 6 }, (_, i) => { const d = new Date(h.slice(0, 7) + '-15T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() - 5 + i); return d.toISOString().slice(0, 7); });
       const vs = meses.map((m) => soma((c) => c.startsWith(m))), max = Math.max(...vs, 1);
       return hero('Olá, <b>Carlos</b>', pend.length ? `${pend.length === 1 ? 'Uma nota espera' : pend.length + ' notas esperam'} seu OK.` : prox.length ? `Nada para aprovar. A próxima nota é dia ${curta(prox[0].data)}.` : 'Nada para aprovar.', `<a class="hbtn lime" href="#emitir">${ic('mais')}Emitir nota</a>`) +
-        avisoTravado() + avisoIbs() +
+        avisoTravado() + avisoIbs() + avisoSn() +
         (!Outlook.ligado() ? `<section class="card"><div class="passos">${passoMS(1)}</div></section>` : '') +
         (pend.length ? cartao('clock', 'Esperando seu OK', pend.map(itemPend).join(''), '', 'Nada é emitido nem enviado sem você conferir e confirmar.') : '') +
         (ne.length ? cartao('mail', 'Emitidas e ainda não enviadas', ne.map((n) => `<div class="it"><div class="tx"><b>${e(n.tomador_nome)}</b><span>Nota ${e(n.numero)} · ${br(n.emitida_em)}</span></div><div class="vl">${brl(n.valor_bruto)}</div><div class="ac"><button class="btn pri sm" data-act="enviar" data-c="${e(n.chave)}">Enviar</button></div></div>`).join('')) : '') +
@@ -127,7 +131,7 @@
 
     emitir() {
       const ks = Object.keys(clientes()), r = S.rascunho, c = r.cliente || ks[0];
-      return hero('Emitir <b>nota</b>', 'Preencha, confira o resumo e confirme. Só depois disso a nota sai.') + avisoTravado() + avisoIbs() +
+      return hero('Emitir <b>nota</b>', 'Preencha, confira o resumo e confirme. Só depois disso a nota sai.') + avisoTravado() + avisoIbs() + avisoSn() +
         (ks.length ? cartao('file', 'Dados da nota', `<form data-form="emitir"><div class="form">
           <label class="todo">Cliente<select class="f" name="cliente">${ks.map((k) => `<option value="${e(k)}"${k === c ? ' selected' : ''}>${e(nomeCli(k))}</option>`).join('')}</select></label>
           <label>Valor do serviço (R$)<input class="f valor" name="valor" inputmode="decimal" placeholder="0,00" required value="${e(r.valor || '')}"></label>
@@ -210,11 +214,12 @@
     },
 
     ajustes() {
-      const i = ((S.empresa || {}).ibscbs) || {}, cert = diasCert(), s = ((S.empresa || {}).servico_padrao) || {};
+      const i = ((S.empresa || {}).ibscbs) || {}, cert = diasCert(), s = ((S.empresa || {}).servico_padrao) || {}, sn = ((S.empresa || {}).simples) || {};
       return hero('<b>Ajustes</b>', 'Conexões, códigos fiscais e avisos.') + avisoTravado() +
         cartao('link', 'Conexões', `<div class="passos">${passoGH()}${passoMS()}</div><div class="acoes">${GH.ligado() ? '<button class="btn" data-act="testar">Testar certificado e governo</button><button class="btn" data-act="sair-gh">Desligar do GitHub</button>' : ''}${Outlook.conta() ? '<button class="btn" data-act="sair-ms">Sair do Outlook</button>' : ''}</div>
           <p class="desc">${[GH.ligado() && GH.vence() ? 'A chave do GitHub vence em ' + br(GH.vence()) + '.' : '', cert !== null ? `O certificado digital vence em ${cert} dias.` : ''].join(' ')}</p>`, '', 'A chave e o login ficam só neste aparelho. Se trocar de aparelho, refaça os dois passos.') +
-        (S.carregado ? cartao('file', 'Códigos de IBS/CBS', `<form data-form="ibs"><div class="form"><label>CST (3 números)<input class="f" name="cst" inputmode="numeric" pattern="\\d{3}" value="${e(i.cst)}"></label><label>Classificação tributária (6 números)<input class="f" name="classificacao" inputmode="numeric" pattern="\\d{6}" value="${e(i.classificacao)}"></label><label>Indicador da operação (6 números)<input class="f" name="indicador_operacao" inputmode="numeric" pattern="\\d{6}" value="${e(i.indicador_operacao)}"></label><label>O cliente é consumidor final?<select class="f" name="indicador_consumidor_final"><option value="">Não informado</option><option value="0"${i.indicador_consumidor_final === '0' ? ' selected' : ''}>Não</option><option value="1"${i.indicador_consumidor_final === '1' ? ' selected' : ''}>Sim</option></select></label></div><div class="acoes"><button class="btn pri">Salvar códigos</button></div></form>`, '', 'Peça os quatro ao contador. Sem eles, o sistema não emite notas de 2027.') +
+        (S.carregado ? cartao('file', 'Códigos de IBS/CBS', `<form data-form="ibs"><div class="form"><label>CST (3 números)<input class="f" name="cst" inputmode="numeric" pattern="\\d{3}" value="${e(i.cst)}"></label><label>Classificação tributária (6 números)<input class="f" name="classificacao" inputmode="numeric" pattern="\\d{6}" value="${e(i.classificacao)}"></label><label>Indicador da operação (6 números)<input class="f" name="indicador_operacao" inputmode="numeric" pattern="\\d{6}" value="${e(i.indicador_operacao)}"></label><label>O cliente é consumidor final?<select class="f" name="indicador_consumidor_final"><option value="">Não informado</option><option value="0"${i.indicador_consumidor_final === '0' ? ' selected' : ''}>Não</option><option value="1"${i.indicador_consumidor_final === '1' ? ' selected' : ''}>Sim</option></select></label></div><div class="acoes"><button class="btn pri">Salvar códigos</button></div></form>`, '', 'Peça os quatro ao contador. Obrigatórios para competência a partir de 01/03/2027.') +
+          cartao('file', 'Códigos do Simples', `<form data-form="simples"><div class="form"><label>Regime do IBS/CBS<select class="f" name="regime_ibscbs"><option value="">Não informado</option>${REG_SN.map(([k, n]) => `<option value="${k}"${sn.regime_ibscbs === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label><label>Atividade no Simples<select class="f" name="atividade"><option value="">Não informada</option>${ATIV_SN.map(([k, n]) => `<option value="${k}"${sn.atividade === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label><label class="ck todo"><input type="checkbox" name="segurar"${sn.envio === 'nao' ? ' checked' : ''}><span>Não enviar ainda (use só se o governo adiar a regra e recusar a nota)</span></label></div><div class="acoes"><button class="btn pri">Salvar códigos</button></div></form>`, '', 'Peça os dois ao contador. Eles só são enviados a partir de 15/01/2027, data prevista pelo governo.') +
           cartao('gear', 'Padrão das notas', `<form data-form="padrao"><div class="form"><label>Código do serviço<input class="f" name="codigo_nacional" inputmode="numeric" pattern="\\d{6}" required value="${e(s.codigo_nacional)}"></label><label>Código municipal<input class="f" name="codigo_municipal" inputmode="numeric" pattern="\\d{3}" value="${e(s.codigo_municipal)}"></label><label>NBS<input class="f" name="nbs" inputmode="numeric" pattern="\\d{9}" value="${e(s.nbs)}"></label><label>Alíquota aproximada do Simples (%)<input class="f" name="aliquota_simples" inputmode="decimal" required value="${e(s.aliquota_simples)}"></label></div><div class="acoes"><button class="btn pri">Salvar padrão</button></div></form>`, '', 'São os códigos usados na nota de dezembro. Mude só com orientação do contador.') : '') +
         cartao('cal', 'Avisos na agenda', `<label class="ck" style="margin-top:14px"><input type="checkbox" data-act="agenda"${guarda.ler('cs-notas-agenda', true) ? ' checked' : ''}><span>Pôr as próximas notas recorrentes na agenda do meu Outlook, com lembrete às 9h</span></label>`);
     },
@@ -557,6 +562,11 @@
       const v = Object.fromEntries(['cst', 'classificacao', 'indicador_operacao', 'indicador_consumidor_final'].map((k) => [k, f[k].value.trim()])), n = Object.values(v).filter(Boolean).length;
       if (n && n < 4) throw new Error('Preencha os quatro códigos, ou deixe todos vazios.');
       S.empresa = await GH.gravar('empresa.json', (x) => { x.ibscbs = v; }, 'Códigos de IBS/CBS'); pintar(); toast('Códigos salvos.');
+    },
+    async simples(f) {
+      const v = { regime_ibscbs: f.regime_ibscbs.value, atividade: f.atividade.value, ...(f.segurar.checked ? { envio: 'nao' } : {}) };
+      if (!v.regime_ibscbs !== !v.atividade) throw new Error('Preencha os dois códigos, ou deixe os dois vazios.');
+      S.empresa = await GH.gravar('empresa.json', (x) => { x.simples = v; }, 'Códigos do Simples'); pintar(); toast('Códigos salvos.');
     },
     async padrao(f) { S.empresa = await GH.gravar('empresa.json', (x) => { for (const k of ['codigo_nacional', 'codigo_municipal', 'nbs', 'aliquota_simples']) x.servico_padrao[k] = f[k].value.trim(); }, 'Padrão das notas'); toast('Padrão salvo.'); },
     async cancelar(f) {

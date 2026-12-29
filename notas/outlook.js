@@ -12,10 +12,10 @@
   const semLogin = () => erro('Entre de novo na conta do Outlook (em Ajustes).', 'login');
 
   async function entrar(silencioso) {
-    const verifier = sorteio(48), state = sorteio(16), conta = (ler(K) || {}).conta;
+    const nonce = await GH.desafio(), verifier = sorteio(48), state = sorteio(16), conta = (ler(K) || {}).conta;
     localStorage.setItem(PK, JSON.stringify({ verifier, state, quando: Date.now(), silencioso: !!silencioso, tela: location.hash }));
     const p = new URLSearchParams({ client_id: cfg.CLIENT_ID, response_type: 'code', redirect_uri: volta(), response_mode: 'query', scope: ESCOPO,
-      code_challenge: url64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))), code_challenge_method: 'S256', state });
+      code_challenge: url64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))), code_challenge_method: 'S256', state, nonce });
     if (silencioso) p.set('prompt', 'none'); else if (!conta) p.set('prompt', 'select_account');
     if (conta) p.set('login_hint', conta);
     location.assign(`${AUT}/authorize?${p}`);
@@ -32,6 +32,8 @@
     }
     const t = { acesso: j.access_token, renovar: j.refresh_token || (ler(K) || {}).renovar, ate: Date.now() + (j.expires_in - 120) * 1000, conta, escopos: j.scope || '' };
     localStorage.setItem(K, JSON.stringify(t));
+    // O mesmo login abre a sessão no servidor.
+    if (corpo.grant_type === 'authorization_code') await GH.entrar(j.id_token);
     return t;
   }
   // Conclui o login quando a Microsoft devolve a pessoa ao aplicativo.

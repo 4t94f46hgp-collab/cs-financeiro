@@ -81,22 +81,18 @@
   }
 
   // ---------------------------------------------------------------- telas
-  const passoGH = () => `<div class="passo${GH.ligado() ? ' ok' : ''}"><span class="no">${GH.ligado() ? ic('check') : 1}</span><b>Ligar ao seu GitHub</b>${GH.ligado() ? '<p>Ligado. É lá que ficam o certificado e o registro das notas.</p>' : `
-      <p>O aplicativo pede as emissões ao seu repositório privado, onde está o certificado.</p>
-      <ol><li>Abra a página da chave. Nome, validade e permissões já vêm preenchidos.</li><li>Em <b>Repository access</b>, marque <b>Only select repositories</b> e escolha <b>faturamento-nfse</b>.</li><li>Clique em <b>Generate token</b>, copie e cole aqui.</li></ol>
-      <div class="acoes"><a class="btn" target="_blank" rel="noopener noreferrer" href="${e(GH.criarChave())}">Criar a chave no GitHub</a></div>
-      <form data-form="chave" class="form col"><label>Chave copiada<input class="f" name="token" type="password" autocomplete="off" spellcheck="false" required></label><button class="btn pri">Ligar</button></form>`}</div>`;
-  const passoMS = (n = 2) => `<div class="passo${Outlook.ligado() ? ' ok' : ''}"><span class="no">${Outlook.ligado() ? ic('check') : n}</span><b>Entrar no Outlook</b>${Outlook.ligado() ? `<p>Conectado como ${e(Outlook.conta())}.</p>` : `
-      <p>Para enviar as notas do seu e-mail, montar o resumo semanal e pôr os avisos na sua agenda. A Microsoft vai mostrar essas permissões para você aceitar.</p>
-      <div class="acoes"><button class="btn pri" data-act="entrar-ms">${Outlook.vencido() ? 'Entrar de novo' : 'Entrar com a conta Microsoft'}</button></div>`}</div>`;
+  const dentro = () => GH.ligado() && Outlook.ligado();
+  const passoMS = (n = 1) => `<div class="passo${dentro() ? ' ok' : ''}"><span class="no">${dentro() ? ic('check') : n}</span><b>Entrar com a conta Microsoft</b>${dentro() ? `<p>Conectado como ${e(Outlook.conta())}.</p>` : `
+      <p>Só a sua conta abre o CS Notas. O mesmo login serve para enviar as notas do seu e-mail, montar o resumo semanal e pôr os avisos na sua agenda. A Microsoft vai mostrar essas permissões para você aceitar.</p>
+      <div class="acoes"><button class="btn pri" data-act="entrar-ms">${Outlook.conta() ? 'Entrar de novo' : 'Entrar'}</button></div>`}</div>`;
   // No iPhone, o navegador e o ícone da Tela de Início guardam os logins em lugares diferentes.
   const iphone = /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1), instalado = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
   const avisoInstalar = () => (iphone && !instalado ? '<div class="note warn" role="note"><b>Instale antes de fazer login.</b> O login feito aqui no navegador não passa para o ícone do app. No Safari, toque em Compartilhar, depois em Adicionar à Tela de Início, e entre pelo ícone novo.</div>' : '');
   function boasVindas() {
-    if (GH.ligado() && !S.erro) return `<header class="hero"><h1>Carregando suas notas</h1></header><div class="roda"><i></i><span>Lendo os dados do seu repositório.</span></div>`;
-    return `<header class="hero"><h1>Suas notas, <b>em um lugar só</b></h1><p class="sub">Emita, consulte e envie as notas da CS Serviços Administrativos. São dois passos, uma vez só neste aparelho.</p></header>
-      ${S.erro ? `<div class="note bad" role="alert">${e(S.erro)} <button class="btn sm" data-act="atualizar">Tentar de novo</button> ${GH.ligado() ? '<button class="btn sm" data-act="sair-gh">Trocar a chave</button>' : ''}</div>` : ''}
-      ${avisoInstalar()}<section class="card"><div class="passos">${passoGH()}${passoMS()}</div></section>`;
+    if (GH.ligado() && !S.erro) return `<header class="hero"><h1>Carregando suas notas</h1></header><div class="roda"><i></i><span>Lendo o seu registro de notas.</span></div>`;
+    return `<header class="hero"><h1>Suas notas, <b>em um lugar só</b></h1><p class="sub">Emita, consulte e envie as notas da CS Serviços Administrativos. Entre com a sua conta Microsoft para começar.</p></header>
+      ${S.erro ? `<div class="note bad" role="alert">${e(S.erro)} <button class="btn sm" data-act="atualizar">Tentar de novo</button> </div>` : ''}
+      ${avisoInstalar()}<section class="card"><div class="passos">${passoMS()}</div></section>`;
   }
 
   const itemPend = ({ r, data }) => `<div class="it"><div class="tx"><b>${e(nomeCli(r.cliente))}</b><span>${data === A.hoje() ? 'Para hoje' : 'Era para ' + br(data)} · ${e(A.frase(r))}</span></div><div class="vl">${brl(r.valor)}</div>
@@ -216,8 +212,8 @@
     ajustes() {
       const i = ((S.empresa || {}).ibscbs) || {}, cert = diasCert(), s = ((S.empresa || {}).servico_padrao) || {}, sn = ((S.empresa || {}).simples) || {};
       return hero('<b>Ajustes</b>', 'Conexões, códigos fiscais e avisos.') + avisoTravado() +
-        cartao('link', 'Conexões', `<div class="passos">${passoGH()}${passoMS()}</div><div class="acoes">${GH.ligado() ? '<button class="btn" data-act="testar">Testar certificado e governo</button><button class="btn" data-act="sair-gh">Desligar do GitHub</button>' : ''}${Outlook.conta() ? '<button class="btn" data-act="sair-ms">Sair do Outlook</button>' : ''}</div>
-          <p class="desc">${[GH.ligado() && GH.vence() ? 'A chave do GitHub vence em ' + br(GH.vence()) + '.' : '', cert !== null ? `O certificado digital vence em ${cert} dias.` : ''].join(' ')}</p>`, '', 'A chave e o login ficam só neste aparelho. Se trocar de aparelho, refaça os dois passos.') +
+        cartao('link', 'Conexões', `<div class="passos">${passoMS()}</div><div class="acoes">${GH.ligado() ? '<button class="btn" data-act="testar">Testar certificado e governo</button>' : ''}${Outlook.conta() ? '<button class="btn" data-act="sair-ms">Sair</button>' : ''}</div>
+          <p class="desc">${cert !== null ? `O certificado digital vence em ${cert} dias.` : ''}</p>`, '', 'A sessão dura até 8 horas. A chave do GitHub fica só no servidor, nunca neste aparelho.') +
         (S.carregado ? cartao('file', 'Códigos de IBS/CBS', `<form data-form="ibs"><div class="form"><label>CST (3 números)<input class="f" name="cst" inputmode="numeric" pattern="\\d{3}" value="${e(i.cst)}"></label><label>Classificação tributária (6 números)<input class="f" name="classificacao" inputmode="numeric" pattern="\\d{6}" value="${e(i.classificacao)}"></label><label>Indicador da operação (6 números)<input class="f" name="indicador_operacao" inputmode="numeric" pattern="\\d{6}" value="${e(i.indicador_operacao)}"></label><label>O cliente é consumidor final?<select class="f" name="indicador_consumidor_final"><option value="">Não informado</option><option value="0"${i.indicador_consumidor_final === '0' ? ' selected' : ''}>Não</option><option value="1"${i.indicador_consumidor_final === '1' ? ' selected' : ''}>Sim</option></select></label></div><div class="acoes"><button class="btn pri">Salvar códigos</button></div></form>`, '', 'Peça os quatro ao contador. Obrigatórios para competência a partir de 01/03/2027.') +
           cartao('file', 'Códigos do Simples', `<form data-form="simples"><div class="form"><label>Regime do IBS/CBS<select class="f" name="regime_ibscbs"><option value="">Não informado</option>${REG_SN.map(([k, n]) => `<option value="${k}"${sn.regime_ibscbs === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label><label>Atividade no Simples<select class="f" name="atividade"><option value="">Não informada</option>${ATIV_SN.map(([k, n]) => `<option value="${k}"${sn.atividade === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label><label class="ck todo"><input type="checkbox" name="segurar"${sn.envio === 'nao' ? ' checked' : ''}><span>Não enviar ainda (use só se o governo adiar a regra e recusar a nota)</span></label></div><div class="acoes"><button class="btn pri">Salvar códigos</button></div></form>`, '', 'Peça os dois ao contador. Eles só são enviados a partir de 15/01/2027, data prevista pelo governo.') +
           cartao('gear', 'Padrão das notas', `<form data-form="padrao"><div class="form"><label>Código do serviço<input class="f" name="codigo_nacional" inputmode="numeric" pattern="\\d{6}" required value="${e(s.codigo_nacional)}"></label><label>Código municipal<input class="f" name="codigo_municipal" inputmode="numeric" pattern="\\d{3}" value="${e(s.codigo_municipal)}"></label><label>NBS<input class="f" name="nbs" inputmode="numeric" pattern="\\d{9}" value="${e(s.nbs)}"></label><label>Alíquota aproximada do Simples (%)<input class="f" name="aliquota_simples" inputmode="decimal" required value="${e(s.aliquota_simples)}"></label></div><div class="acoes"><button class="btn pri">Salvar padrão</button></div></form>`, '', 'São os códigos usados na nota de dezembro. Mude só com orientação do contador.') : '') +
@@ -520,7 +516,6 @@
 
   // ---------------------------------------------------------------- ações
   const FORM = {
-    async chave(f) { await GH.entrar(f.token.value.trim()); f.reset(); toast('GitHub ligado.'); await carregar(); avisosAgenda(); },
     async emitir(f) {
       const g = (k) => f[k].value.trim(), v = numero(g('valor'));
       S.rascunho = { cliente: g('cliente'), valor: g('valor'), competencia: g('competencia'), descricao: g('descricao'), desconto: g('desconto'), aliquota_iss: g('aliquota_iss'), iss_retido: f.iss_retido.checked, codigo_nacional: g('codigo_nacional'), codigo_municipal: g('codigo_municipal'), nbs: g('nbs') };
@@ -589,8 +584,7 @@
     atualizar: () => carregar(true), 'entrar-ms': () => Outlook.entrar(), 'ler-mail': () => { lerMail(); pintar(); },
     'ctb-ver'(b) { S.ctbVer = b.dataset.v; pintar(); }, 'ctb-ano'(b) { S.ctbAno = b.dataset.v; pintar(); }, 'ctb-de-novo'() { S.ctb = null; pintar(); }, conta: (b) => verConta(b.dataset.k),
     semana(b) { S.semana = Math.max(0, S.semana + +b.dataset.n); pintar(); },
-    'sair-gh'() { GH.sair(); localStorage.removeItem('cs-notas-dados'); Object.assign(S, { carregado: false, erro: '' }); pintar(); },
-    'sair-ms'() { Outlook.sair(); S.mail = null; S.ctb = null; pintar(); },
+    async 'sair-ms'() { Outlook.sair(); localStorage.removeItem('cs-notas-dados'); Object.assign(S, { mail: null, ctb: null, carregado: false, erro: '' }); await GH.sair(); pintar(); },
     agenda(b) { guarda.por('cs-notas-agenda', b.checked); if (b.checked) avisosAgenda(); toast(b.checked ? 'Avisos ligados.' : 'Avisos desligados. Os que já estão na agenda continuam lá.'); },
     cliente: (b) => telaCliente(b.dataset.k), rec: (b) => telaRec(b.dataset.id), nota: (b) => verNota(b.dataset.i), enviar: (b) => telaEnviar(b.dataset.c),
     cnpj: (b) => buscarCnpj(b.form), 'emitir-para'(b) { S.rascunho = { cliente: b.dataset.k }; location.hash = 'emitir'; },
@@ -675,16 +669,24 @@
     try { const r = await GH.executar(p.acao, {}, () => {}, p.pedido); presa = false; if (r.situacao === 'autorizada') return emitida(r, { rec: p.ctx.rec }, null, p.ctx.amb); await carregar(); abrir(`<h2>Resultado do pedido anterior</h2>${r.ok ? `<div class="note ok">${e(r.situacao)}</div>` : listaErros(r)}<div class="acoes"><button class="btn" data-act="fechar">Fechar</button></div>`); } catch (x) { presa = false; falhou('Não consegui saber o resultado', x); }
   }
 
+  // Endereço antigo, dividido com outros aplicativos: só avisa e apaga o que ficou guardado nele.
+  function mudou() {
+    for (const k of Object.keys(localStorage)) if (k.startsWith('cs-notas')) localStorage.removeItem(k);
+    if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then((l) => l.filter((x) => x.scope.includes('/notas/')).forEach((x) => x.unregister()));
+    document.body.innerHTML = '<main id="main"><div id="view"><header class="hero"><h1>O CS Notas <b>mudou de endereço</b></h1><p class="sub">A chave de acesso agora fica no servidor, e não mais neste aparelho.</p></header><section class="card"><p>Abra o novo endereço e instale por lá. Depois, apague este ícone.</p><div class="acoes"><a class="btn pri" href="https://notas.csbs.com.br/">Abrir notas.csbs.com.br</a></div></section></div></main>';
+  }
   async function iniciar() {
+    if (/\.github\.io$/.test(location.hostname)) return mudou();
     document.documentElement.dataset.theme = localStorage.getItem('cs-notas-tema') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    await GH.conferir();
     const g = guarda.ler('cs-notas-dados'); if (g && GH.ligado()) Object.assign(S, g, { carregado: true });
     pintar();
-    try { if (await Outlook.concluir()) toast('Outlook conectado.'); } catch (x) { toast(x.message); }
+    try { if (await Outlook.concluir()) toast('Você entrou.'); } catch (x) { toast(x.message); }
     // O login da Microsoft vence todo dia. Renova sem perguntar, uma vez por sessão.
     if (Outlook.ligado()) { try { await Outlook.acesso(); } catch (x) { /* tratado abaixo */ } }
-    if (Outlook.vencido() && navigator.onLine && !sessionStorage.getItem('cs-notas-renovou')) { sessionStorage.setItem('cs-notas-renovou', '1'); return Outlook.entrar(true); }
+    if ((Outlook.vencido() || (Outlook.conta() && !GH.ligado())) && navigator.onLine && !sessionStorage.getItem('cs-notas-renovou')) { sessionStorage.setItem('cs-notas-renovou', '1'); try { return await Outlook.entrar(true); } catch (x) { toast(x.message); } }
     await carregar();
     await retomar();
     avisosAgenda();

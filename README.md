@@ -83,8 +83,9 @@ Regras:
 
 ## CS Notas (`notas/`)
 
-Aplicativo para emitir, consultar e enviar notas, em https://4t94f46hgp-collab.github.io/cs-financeiro/notas/
+Aplicativo para emitir, consultar e enviar notas, em https://notas.csbs.com.br/. O endereço antigo, no GitHub Pages, só avisa da mudança.
+
+- A chave do GitHub fica no servidor do CS Notas (`apps/cs-notas`, no repositório privado `cs-price`), nunca no navegador. O login é a conta Microsoft do dono.
 
 - Não há dados da empresa neste repositório: clientes, notas e certificado ficam no repositório privado do faturamento.
-- O login da Microsoft volta pela página principal; `desvio.js` devolve para o CS Notas quando foi ele que pediu.
 - Testes: `node --test testes/notas.test.js`
